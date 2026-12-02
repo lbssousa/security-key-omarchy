@@ -83,6 +83,7 @@ socket, prints it and exits.
 
 import asyncio
 import base64
+import ctypes
 import json
 import os
 import re
@@ -104,6 +105,7 @@ POLL_S = 2
 OUTPUT_LIMIT = 1024 * 1024
 # How long a program has to exit after SIGTERM, then after SIGKILL.
 KILL_GRACE_S = 2
+PR_SET_PDEATHSIG = 1
 ASKPASS_ENV = "SECURITY_KEY_ASKPASS_SOCKET"
 # This package's helper for a root-owned authfile, the one file it writes, and
 # pkexec's exit codes for a dismissed or refused authentication.
@@ -582,6 +584,24 @@ async def read_capped(stream, limit):
         data += chunk
 
 
+def die_with_parent():
+    """preexec_fn: the program is killed when the helper dies, however it dies.
+
+    Quickshell SIGKILLs the helper when the overlay's component is destroyed,
+    which skips the helper's own cleanup; the programs run in their own
+    sessions and would be left running (a registration waiting for a touch).
+    The kernel delivers the signal instead. It is cleared by setuid programs
+    (pkexec); those are short and bounded by their own timeout."""
+    try:
+        libc = ctypes.CDLL(None, use_errno=True)
+        libc.prctl(PR_SET_PDEATHSIG, int(signal.SIGKILL), 0, 0, 0)
+    except (OSError, AttributeError):
+        return
+    if os.getppid() == 1:
+        # The helper already died between fork and prctl.
+        os._exit(1)
+
+
 def signal_group(proc, signum):
     """Signals the program's process group (its own session); False if it can't."""
     try:
@@ -610,7 +630,8 @@ class Runner:
         try:
             proc = await asyncio.create_subprocess_exec(
                 *args, stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE,
-                stderr=asyncio.subprocess.PIPE, env=env, cwd=cwd, start_new_session=True)
+                stderr=asyncio.subprocess.PIPE, env=env, cwd=cwd, start_new_session=True,
+                preexec_fn=die_with_parent)
         except FileNotFoundError:
             return Result(127, "", "%s: not found" % args[0])
         self.proc = proc
