@@ -68,33 +68,74 @@ rewrite() {
   '
 }
 
+# Two phases, so a failure never leaves one service changed and the other not.
+# First every file is checked and its new text written beside it (nothing
+# replaced yet): any problem stops here with both files as they were. Then
+# each new file replaces its original, which is kept beside it until both are
+# in; should a replacement fail, the ones already made are put back.
+staged=()   # "file<TAB>new file" for each file checked
+backups=()  # "file<TAB>backup" for each file already replaced
+
+cleanup() {
+  local entry
+  for entry in "${staged[@]}" "${backups[@]}"; do
+    rm -f -- "${entry#*$'\t'}"
+  done
+}
+
+rollback() {
+  local entry file
+  for entry in "${backups[@]}"; do
+    file=${entry%%$'\t'*}
+    mv -Tf -- "${entry#*$'\t'}" "$file" || echo "Could not restore $file from ${entry#*$'\t'}." >&2
+  done
+  backups=()
+}
+
 do_pin() {
-  local mode=$1 service file tmp status changed=0
+  local mode=$1 service file tmp backup status entry found=0
+  trap cleanup EXIT
+
   for service in "${services[@]}"; do
     file=$pamdir/$service
     [[ -e $file || -L $file ]] || continue
     [[ -f $file && ! -L $file ]] || die "$file is not a PAM configuration file."
     tmp=$(mktemp "$file.new.XXXXXX")
+    staged+=("$file"$'\t'"$tmp")
     status=0
     rewrite "$mode" <"$file" >"$tmp" || status=$?
     case $status in
       0) ;;
-      3) rm -f -- "$tmp"; continue ;;
-      4) rm -f -- "$tmp"; die "$file has a pam_u2f.so line this helper can't change safely." ;;
-      *) rm -f -- "$tmp"; die "Could not rewrite $file." ;;
+      3) continue ;;
+      4) die "$file has a pam_u2f.so line this helper can't change safely." ;;
+      *) die "Could not rewrite $file." ;;
     esac
-    if cmp -s -- "$tmp" "$file"; then
-      rm -f -- "$tmp"
-    else
-      # The new file takes the old one's owner and mode, then replaces it
-      # atomically: PAM never reads a half-written file.
-      chmod --reference="$file" -- "$tmp"
-      chown --reference="$file" -- "$tmp" 2>/dev/null || true
-      mv -Tf -- "$tmp" "$file"
-    fi
-    changed=$((changed + 1))
+    found=$((found + 1))
+    # The new file takes the old one's owner and mode before anything is
+    # replaced: PAM never reads a half-written or wrongly owned file.
+    chmod --reference="$file" -- "$tmp" || die "Could not set the mode of $tmp."
+    chown --reference="$file" -- "$tmp" 2>/dev/null || true
   done
-  (( changed > 0 )) || die "Neither sudo nor polkit uses pam_u2f.so in $pamdir."
+  (( found > 0 )) || die "Neither sudo nor polkit uses pam_u2f.so in $pamdir."
+
+  for entry in "${staged[@]}"; do
+    file=${entry%%$'\t'*}
+    tmp=${entry#*$'\t'}
+    # Unchanged files, and those without pam_u2f.so, stay as they are.
+    cmp -s -- "$tmp" "$file" && continue
+    if ! backup=$(mktemp "$file.old.XXXXXX") || ! cp -p -- "$file" "$backup"; then
+      rollback
+      die "Could not keep a copy of $file; nothing was changed."
+    fi
+    if ! mv -Tf -- "$tmp" "$file"; then
+      # This file is still the original: only the ones before it go back.
+      rm -f -- "$backup"
+      rollback
+      die "Could not replace $file; nothing was changed."
+    fi
+    backups+=("$file"$'\t'"$backup")
+  done
+
   if [[ $mode == on ]]; then
     echo "sudo and polkit now ask for the key's PIN and a touch."
   else

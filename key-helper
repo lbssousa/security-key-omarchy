@@ -91,6 +91,7 @@ import secrets
 import shutil
 import signal
 import socket
+import subprocess
 import sys
 import tempfile
 
@@ -591,7 +592,8 @@ def die_with_parent():
     which skips the helper's own cleanup; the programs run in their own
     sessions and would be left running (a registration waiting for a touch).
     The kernel delivers the signal instead. It is cleared by setuid programs
-    (pkexec); those are short and bounded by their own timeout."""
+    (pkexec); those are short and bounded by their own timeout. It reaches
+    only the program itself: the rest of its group is start_guard()'s."""
     try:
         libc = ctypes.CDLL(None, use_errno=True)
         libc.prctl(PR_SET_PDEATHSIG, int(signal.SIGKILL), 0, 0, 0)
@@ -613,6 +615,51 @@ def signal_group(proc, signum):
         # A program that became root (the helper under pkexec) can't be
         # signalled; it still ends with its own timeout or its caller's pipe.
         return False
+
+
+# The guard that kills a run's whole process group once the helper is gone.
+# It runs in a session of its own, outside the group, with the read end of a
+# pipe whose only writer is the helper (os.pipe() is close-on-exec, so no
+# program inherits it). A run that ends writes a newline and the guard exits;
+# the helper dying any way at all, SIGKILL included, closes the pipe, and the
+# guard SIGKILLs the group: ssh-keygen's ssh-sk-helper, the askpass and anything
+# else a program started, which PR_SET_PDEATHSIG (direct children only) misses.
+GUARD_SCRIPT = 'IFS= read -r line || kill -KILL -- "-$1" 2>/dev/null'
+
+
+def start_guard(pgid):
+    """The guard of process group <pgid>: (process, write end), or None.
+    Synchronous, like release_guard(): a cancel can't land between starting
+    the guard and keeping its pipe, and sh starts and exits in no time."""
+    read_end, write_end = os.pipe()
+    try:
+        guard = subprocess.Popen(["/bin/sh", "-c", GUARD_SCRIPT, "sh", str(pgid)], stdin=read_end,
+                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                                 start_new_session=True)
+    except OSError as e:
+        os.close(write_end)
+        log("no guard for pid %d: %s" % (pgid, e))
+        return None
+    finally:
+        os.close(read_end)
+    return guard, write_end
+
+
+def release_guard(handle):
+    """Tells a guard its run ended (nothing to kill) and reaps it."""
+    if handle is None:
+        return
+    guard, write_end = handle
+    try:
+        os.write(write_end, b"\n")
+    except OSError:
+        pass
+    os.close(write_end)
+    try:
+        guard.wait(KILL_GRACE_S)
+    except subprocess.TimeoutExpired:
+        guard.kill()
+        guard.wait()
 
 
 class Runner:
@@ -637,7 +684,9 @@ class Runner:
         self.proc = proc
         readers = [asyncio.ensure_future(read_capped(proc.stdout, OUTPUT_LIMIT)),
                    asyncio.ensure_future(read_capped(proc.stderr, OUTPUT_LIMIT))]
+        guard = None
         try:
+            guard = start_guard(proc.pid)
             try:
                 out, err = await asyncio.wait_for(self.finish(proc, stdin, readers), timeout)
             except asyncio.TimeoutError:
@@ -645,8 +694,11 @@ class Runner:
             except OutputTooLarge:
                 return Result(-1, "", "output-too-large")
         finally:
-            # Shielded: a second cancel can't cut the kill and reap short.
-            await asyncio.shield(self.stop(proc, readers))
+            try:
+                # Shielded: a second cancel can't cut the kill and reap short.
+                await asyncio.shield(self.stop(proc, readers))
+            finally:
+                release_guard(guard)
             if self.proc is proc:
                 self.proc = None
         return Result(proc.returncode, out.decode("utf-8", "replace"), err.decode("utf-8", "replace"))

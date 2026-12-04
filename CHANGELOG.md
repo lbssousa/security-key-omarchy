@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.8.3 (2026-12-04)
+
+- Nothing an operation started outlives the helper. 0.8.2 had each program
+  killed when the helper dies, but not the programs it starts in turn:
+  making or downloading a resident SSH key left ssh-keygen's ssh-sk-helper
+  (and its askpass) waiting for a touch after the overlay was gone. Each run
+  now has a guard in a session of its own, holding a pipe only the helper
+  writes to; when the helper dies, however it dies, the pipe closes and the
+  guard kills the run's whole process group. A run that ends releases it.
+- Changing whether sudo and polkit ask for the PIN no longer leaves one of
+  them changed when the other can't be. `omarchy-security-key-pam` checks
+  and writes out both files before replacing either; if replacing the second
+  fails, the first is put back from a copy kept until both are in.
+
+Both found in the Omarchy plugin marketplace's review.
+
 ## 0.8.2 (2026-12-02)
 
 - No program the helper started outlives it. Quickshell SIGKILLs the helper
