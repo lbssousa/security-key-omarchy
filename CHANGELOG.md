@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.8.2 (2026-12-02)
+
+- No program the helper started outlives it. Quickshell SIGKILLs the helper
+  when the overlay's component is destroyed, which skipped its cleanup and
+  left a registration or download running in its own session. Each program
+  now asks the kernel to kill it when the helper dies (PR_SET_PDEATHSIG).
+  The root helper under pkexec is exempt (setuid clears it) and stays bounded
+  by its own timeout. Found in the Omarchy plugin marketplace's review.
+
 ## 0.8.1 (2026-11-14)
 
 - Every program the helper runs ends bounded. Each of its stdout and stderr

@@ -3,7 +3,10 @@ import Quickshell.Io
 
 // Runs key-helper while `active` and relays its NDJSON events. Turning
 // `active` off stops the helper (SIGTERM), which ends whatever it runs (a
-// registration waiting for a touch, a download) on its way out.
+// registration waiting for a touch, a download) on its way out. When the
+// component is destroyed instead, Quickshell SIGKILLs the helper before it
+// can clean up; the programs it started die with it (PR_SET_PDEATHSIG, see
+// key-helper's die_with_parent), so no operation outlives the overlay.
 Item {
   id: client
 

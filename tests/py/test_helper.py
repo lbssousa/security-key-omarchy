@@ -7,6 +7,7 @@ import os
 import pathlib
 import socket
 import stat
+import subprocess
 import sys
 import tempfile
 import time
@@ -1066,6 +1067,40 @@ class RunnerTest(unittest.TestCase):
     def test_missing_program(self):
         result, _ = self.run_(["/nonexistent/program"])
         self.assertEqual(result.code, 127)
+
+    def test_program_dies_with_a_killed_helper(self):
+        # Quickshell SIGKILLs the helper on teardown; its cleanup never runs.
+        driver = (
+            "import asyncio, importlib.machinery, importlib.util, sys\n"
+            "l = importlib.machinery.SourceFileLoader('h', sys.argv[1])\n"
+            "m = importlib.util.module_from_spec(importlib.util.spec_from_loader('h', l))\n"
+            "l.exec_module(m)\n"
+            "code = 'import os,time; open(%r,\"w\").write(str(os.getpid())); time.sleep(60)' % sys.argv[2]\n"
+            "asyncio.run(m.Runner().run([sys.executable, '-I', '-c', code]))\n")
+        helper_path = os.path.join(os.path.dirname(__file__), "..", "..", "key-helper")
+        parent = subprocess.Popen([sys.executable, "-c", driver, helper_path, self.pidfile])
+        try:
+            deadline = time.time() + 10
+            while not os.path.exists(self.pidfile) or not open(self.pidfile).read():
+                self.assertLess(time.time(), deadline, "program never started")
+                time.sleep(0.05)
+            child = int(open(self.pidfile).read())
+            parent.kill()
+            parent.wait()
+            deadline = time.time() + 5
+            while time.time() < deadline:
+                try:
+                    with open("/proc/%d/stat" % child) as f:
+                        if f.read().rsplit(")", 1)[1].split()[0] == "Z":
+                            break
+                except OSError:
+                    break
+                time.sleep(0.05)
+            else:
+                self.fail("program outlived the helper")
+        finally:
+            parent.kill()
+            parent.wait()
 
     def test_output_past_the_limit_stops_the_program(self):
         result, _ = self.run_(self.python(
