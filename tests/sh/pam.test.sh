@@ -121,6 +121,78 @@ test_a_failed_second_replace_puts_the_first_back() {
   assert_eq "$(find "$T/etc/pam.d" -name '*.new.*' -o -name '*.old.*' | wc -l)" 0
 }
 
+# A stub for <command> that runs <code> first, then the real one.
+stub() {
+  mkdir -p "$T/bin"
+  printf '#!/bin/bash\n%s\nexec /usr/bin/%s "$@"\n' "$2" "$1" >"$T/bin/$1"
+  chmod +x "$T/bin/$1"
+}
+journal() { echo "$T/var/lib/omarchy-security-key-pam/journal"; }
+
+# Linux-PAM stops reading a line at its first "#".
+test_options_go_before_an_inline_comment() {
+  mkdir -p "$T/etc/pam.d"
+  echo "auth sufficient pam_u2f.so cue # added by setup" >"$(pam sudo)"
+  echo "auth sufficient pam_unix.so # not pam_u2f.so" >"$(pam polkit-1)"
+  helper pin-on >/dev/null || fail "pin-on failed"
+  assert_eq "$(cat "$(pam sudo)")" "auth sufficient pam_u2f.so cue pinverification=1 userpresence=1 # added by setup"
+  assert_eq "$(cat "$(pam polkit-1)")" "auth sufficient pam_unix.so # not pam_u2f.so"
+  helper pin-off >/dev/null || fail "pin-off failed"
+  assert_eq "$(cat "$(pam sudo)")" "auth sufficient pam_u2f.so cue userpresence=1 # added by setup"
+}
+
+test_options_in_a_comment_dont_count() {
+  mkdir -p "$T/etc/pam.d"
+  echo "auth sufficient pam_u2f.so cue # pinverification=1" >"$(pam sudo)"
+  helper pin-off >/dev/null || fail "pin-off failed"
+  assert_eq "$(cat "$(pam sudo)")" "auth sufficient pam_u2f.so cue userpresence=1 # pinverification=1"
+}
+
+# Someone else edits sudo after it was staged, before it is replaced.
+test_a_file_changed_since_staging_is_not_overwritten() {
+  setup
+  stub sync "echo '# edited meanwhile' >>'$(pam sudo)'"
+  cp "$(pam polkit-1)" "$T/polkit-before"
+  out=$(PATH=$T/bin:$PATH helper pin-on 2>&1) && fail "reported success"
+  [[ $out == *"changed while this was running"* ]] || fail "unexpected error: $out"
+  [[ $(tail -n1 "$(pam sudo)") == "# edited meanwhile" ]] || fail "lost the other edit"
+  grep -q pinverification=1 "$(pam sudo)" && fail "sudo was rewritten"
+  cmp -s "$T/polkit-before" "$(pam polkit-1)" || fail "polkit-1 changed"
+  [[ ! -e $(journal) ]] || fail "left the journal"
+}
+
+# The run is killed between replacing sudo and polkit-1; the next run puts
+# sudo back before doing its own change.
+test_an_interrupted_change_is_rolled_back_next_time() {
+  setup
+  cp "$(pam sudo)" "$T/sudo-before"
+  cp "$(pam polkit-1)" "$T/polkit-before"
+  # shellcheck disable=SC2016 # the stub's own code
+  stub mv '[[ ${!#} == */polkit-1 ]] && kill -KILL $PPID && exit 1'
+  PATH=$T/bin:$PATH helper pin-on >/dev/null 2>&1 && fail "survived the kill"
+  [[ -d $(journal) ]] || fail "no journal after the interruption"
+  grep -q pinverification=1 "$(pam sudo)" || fail "the test didn't interrupt after sudo"
+  cmp -s "$T/polkit-before" "$(pam polkit-1)" || fail "polkit-1 changed"
+  out=$(helper pin-off 2>&1) || fail "the next run failed: $out"
+  [[ $out == *"earlier change"* ]] || fail "didn't say it rolled back: $out"
+  assert_eq "$(sed -n 3p "$(pam sudo)")" "auth      sufficient pam_u2f.so cue authfile=/etc/fido2/fido2 userpresence=1"
+  assert_eq "$(sed -n 1p "$(pam polkit-1)")" "auth      sufficient pam_u2f.so cue authfile=/etc/fido2/fido2 userpresence=1"
+  [[ ! -e $(journal) ]] || fail "left the journal"
+  assert_eq "$(find "$T/etc/pam.d" -name '*.new.*' | wc -l)" 0
+}
+
+# Rolling back leaves a file someone changed after it was replaced.
+test_rollback_keeps_a_file_changed_since() {
+  setup
+  # shellcheck disable=SC2016 # the stub's own code
+  stub mv '[[ ${!#} == */polkit-1 ]] && kill -KILL $PPID && exit 1'
+  PATH=$T/bin:$PATH helper pin-on >/dev/null 2>&1
+  echo "# edited after" >>"$(pam sudo)"
+  helper pin-on >/dev/null 2>&1 || fail "the next run failed"
+  [[ $(tail -n1 "$(pam sudo)") == "# edited after" ]] || fail "lost the later edit"
+  grep -q pinverification=1 "$(pam polkit-1)" || fail "polkit-1 not changed"
+}
+
 test_success_leaves_no_copies() {
   setup
   helper pin-on >/dev/null || fail "pin-on failed"

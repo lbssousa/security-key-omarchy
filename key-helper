@@ -311,8 +311,9 @@ def pam_u2f(text):
     """Whether a PAM file uses pam_u2f, the authfile it fixes ("" = pam_u2f's
     per-user default), and whether it demands the key's PIN."""
     for line in text.splitlines():
-        line = line.strip()
-        if line.startswith("#") or "pam_u2f.so" not in line:
+        # Linux-PAM reads a line only up to its first "#", wherever it is.
+        line = line.split("#", 1)[0].strip()
+        if "pam_u2f.so" not in line:
             continue
         authfile = ""
         words = line.split()

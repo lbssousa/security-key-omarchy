@@ -158,6 +158,10 @@ class SessionTest(unittest.TestCase):
                          {"u2f": False, "authfile": "", "pin": False})
         self.assertTrue(helper.pam_u2f("auth sufficient pam_u2f.so cue pinverification=1 userpresence=1\n")["pin"])
         self.assertFalse(helper.pam_u2f("auth sufficient pam_u2f.so cue pinverification=0\n")["pin"])
+        # Linux-PAM ignores everything from a "#" on, options included.
+        self.assertFalse(helper.pam_u2f("auth sufficient pam_u2f.so cue # pinverification=1\n")["pin"])
+        self.assertTrue(helper.pam_u2f("auth sufficient pam_u2f.so pinverification=1 # key\n")["pin"])
+        self.assertFalse(helper.pam_u2f("auth sufficient pam_unix.so # pam_u2f.so\n")["u2f"])
 
     def test_merge_skips_known_key_handles(self):
         self.assertEqual(helper.merge_credentials([CRED1], ["HANDLEONE111,other,es256,+presence", CRED2]),

@@ -13,8 +13,9 @@
 # them only the pinverification= and userpresence= options: pin-on sets
 # pinverification=1, pin-off drops it (the key's own default: no PIN unless
 # it always demands one), and both set userpresence=1. Every other line and
-# option stays as it was. The org.omarchy.security-key.pam polkit action asks
-# for an administrator, since this changes how everyone signs in.
+# option stays as it was. Both files change together or not at all (see the
+# journal below). The org.omarchy.security-key.pam polkit action asks for an
+# administrator, since this changes how everyone signs in.
 
 set -euo pipefail
 
@@ -39,102 +40,156 @@ die() {
 # Rewrites the pam_u2f.so auth lines of the PAM file on stdin. The text up to
 # the module (type, control, path) keeps its spacing; the options after it
 # keep their order, without pinverification= and userpresence=, which come
-# last. Exits 3 when the file has no such line, 4 on one it can't safely
-# change (a bracketed control, a continued line).
+# last. Linux-PAM ends a line's active part at its first "#", wherever it is
+# (libpam_internal/pam_line.c), so only that part is read and changed, and a
+# trailing comment stays after the options. Exits 3 when the file has no such
+# line, 4 on one it can't safely change (a bracketed control, a continued
+# line).
 rewrite() {
   awk -v pin="$1" '
     function u2f(line,   f) {
-      if (line ~ /^[[:space:]]*#/) return 0
       split(line, f, /[[:space:]]+/)
       if (f[1] == "") { f[1] = f[2]; f[2] = f[3]; f[3] = f[4] }
       return f[1] ~ /^-?auth$/ && line ~ /(^|[[:space:]\/])pam_u2f\.so([[:space:]]|$)/
     }
     {
-      if (!u2f($0)) { print; next }
-      if ($0 ~ /\[/ || $0 ~ /\\[[:space:]]*$/) { bad = 1; print; next }
+      active = $0
+      comment = ""
+      c = index($0, "#")
+      if (c) { active = substr($0, 1, c - 1); comment = substr($0, c) }
+      if (!u2f(active)) { print; next }
+      if (active ~ /\[/ || $0 ~ /\\[[:space:]]*$/) { bad = 1; print; next }
       found = 1
-      match($0, /^.*pam_u2f\.so/)
-      head = substr($0, 1, RLENGTH)
-      n = split(substr($0, RLENGTH + 1), words, /[[:space:]]+/)
+      match(active, /^.*pam_u2f\.so/)
+      head = substr(active, 1, RLENGTH)
+      n = split(substr(active, RLENGTH + 1), words, /[[:space:]]+/)
       out = head
       for (i = 1; i <= n; i++) {
         if (words[i] == "" || words[i] ~ /^(pinverification|userpresence)=/) continue
         out = out " " words[i]
       }
       if (pin == "on") out = out " pinverification=1"
-      print out " userpresence=1"
+      out = out " userpresence=1"
+      print (comment == "" ? out : out " " comment)
     }
     END { if (bad) exit 4; if (!found) exit 3 }
   '
 }
 
-# Two phases, so a failure never leaves one service changed and the other not.
-# First every file is checked and its new text written beside it (nothing
-# replaced yet): any problem stops here with both files as they were. Then
-# each new file replaces its original, which is kept beside it until both are
-# in; should a replacement fail, the ones already made are put back.
-staged=()   # "file<TAB>new file" for each file checked
-backups=()  # "file<TAB>backup" for each file already replaced
+# A change is one transaction over both files, recorded in $journal until both
+# are consistent, so that neither an error nor an interruption (a reboot, a
+# kill) leaves one service changed and the other not:
+#
+# 1. Stage. Each file is copied to the journal (<service>.old) and its new text
+#    is derived from that copy into a file beside it (the path in
+#    <service>.tmp), with the original's owner and mode; the new text is also
+#    kept in the journal (<service>.new). Any refusal stops here, with nothing
+#    replaced.
+# 2. Commit. Each file still identical to its .old (nobody changed it since it
+#    was staged) is replaced, atomically, by its new text; one that changed
+#    stops the commit. When all are in, "committed" is written, then the
+#    journal goes.
+#
+# A journal without "committed", left by a failure or found at the start of a
+# run, is rolled back: every file still identical to its .new goes back to its
+# .old; one that differs was changed by someone else since, and stays theirs.
+# Only once every file is back is the journal removed; if one can't be, the
+# journal stays for the next run, and this one fails.
+journal=$root/var/lib/omarchy-security-key-pam/journal
 
-cleanup() {
-  local entry
-  for entry in "${staged[@]}" "${backups[@]}"; do
-    rm -f -- "${entry#*$'\t'}"
-  done
+# The staged file beside <file> named in the journal, if it is one of ours.
+staged_path() {
+  local path
+  [[ -f $journal/$1.tmp ]] || return 1
+  path=$(<"$journal/$1.tmp")
+  [[ $path == "$pamdir/$1.new."* && $path != */../* ]] || return 1
+  printf '%s\n' "$path"
 }
 
-rollback() {
-  local entry file
-  for entry in "${backups[@]}"; do
-    file=${entry%%$'\t'*}
-    mv -Tf -- "${entry#*$'\t'}" "$file" || echo "Could not restore $file from ${entry#*$'\t'}." >&2
+recover() {
+  local service file path tmp ok=1
+  if [[ -e $journal/committed ]]; then
+    rm -rf -- "$journal"
+    return 0
+  fi
+  for service in "${services[@]}"; do
+    file=$pamdir/$service
+    tmp=
+    if path=$(staged_path "$service"); then
+      rm -f -- "$path"
+    fi
+    [[ -f $journal/$service.old && -f $journal/$service.new ]] || continue
+    cmp -s -- "$journal/$service.new" "$file" || continue
+    if tmp=$(mktemp "$file.new.XXXXXX") &&
+      cp -p -- "$journal/$service.old" "$tmp" && mv -Tf -- "$tmp" "$file"; then
+      echo "Put $file back as it was." >&2
+    else
+      [[ -n $tmp ]] && rm -f -- "$tmp"
+      echo "Could not put $file back; $journal keeps its original." >&2
+      ok=0
+    fi
   done
-  backups=()
+  (( ok )) || return 1
+  rm -rf -- "$journal"
+}
+
+# Rolls back what a run that stopped before committing left, on every exit.
+on_exit() {
+  [[ -d $journal ]] || return 0
+  recover || true
 }
 
 do_pin() {
-  local mode=$1 service file tmp backup status entry found=0
-  trap cleanup EXIT
+  local mode=$1 service file tmp status found=0 changed=()
+
+  mkdir -p -- "$(dirname "$journal")"
+  if [[ -d $journal ]]; then
+    echo "Finishing an earlier change that didn't complete." >&2
+    recover || die "An earlier change can't be rolled back; see $journal."
+  fi
+  trap on_exit EXIT
+  mkdir -m 700 -- "$journal"
 
   for service in "${services[@]}"; do
     file=$pamdir/$service
     [[ -e $file || -L $file ]] || continue
     [[ -f $file && ! -L $file ]] || die "$file is not a PAM configuration file."
+    cp -p -- "$file" "$journal/$service.old" || die "Could not copy $file."
     tmp=$(mktemp "$file.new.XXXXXX")
-    staged+=("$file"$'\t'"$tmp")
+    printf '%s\n' "$tmp" >"$journal/$service.tmp"
     status=0
-    rewrite "$mode" <"$file" >"$tmp" || status=$?
+    rewrite "$mode" <"$journal/$service.old" >"$tmp" || status=$?
     case $status in
       0) ;;
-      3) continue ;;
+      3) rm -f -- "$tmp" "$journal/$service.tmp"; continue ;;
       4) die "$file has a pam_u2f.so line this helper can't change safely." ;;
       *) die "Could not rewrite $file." ;;
     esac
     found=$((found + 1))
+    # Unchanged files stay as they are.
+    if cmp -s -- "$tmp" "$journal/$service.old"; then
+      rm -f -- "$tmp" "$journal/$service.tmp"
+      continue
+    fi
     # The new file takes the old one's owner and mode before anything is
     # replaced: PAM never reads a half-written or wrongly owned file.
-    chmod --reference="$file" -- "$tmp" || die "Could not set the mode of $tmp."
-    chown --reference="$file" -- "$tmp" 2>/dev/null || true
+    chmod --reference="$journal/$service.old" -- "$tmp" || die "Could not set the mode of $tmp."
+    chown --reference="$journal/$service.old" -- "$tmp" 2>/dev/null || true
+    cp -p -- "$tmp" "$journal/$service.new" || die "Could not record the new $file."
+    changed+=("$service")
   done
   (( found > 0 )) || die "Neither sudo nor polkit uses pam_u2f.so in $pamdir."
+  sync -- "$journal"/* "$journal" 2>/dev/null || true
 
-  for entry in "${staged[@]}"; do
-    file=${entry%%$'\t'*}
-    tmp=${entry#*$'\t'}
-    # Unchanged files, and those without pam_u2f.so, stay as they are.
-    cmp -s -- "$tmp" "$file" && continue
-    if ! backup=$(mktemp "$file.old.XXXXXX") || ! cp -p -- "$file" "$backup"; then
-      rollback
-      die "Could not keep a copy of $file; nothing was changed."
-    fi
-    if ! mv -Tf -- "$tmp" "$file"; then
-      # This file is still the original: only the ones before it go back.
-      rm -f -- "$backup"
-      rollback
-      die "Could not replace $file; nothing was changed."
-    fi
-    backups+=("$file"$'\t'"$backup")
+  for service in "${changed[@]}"; do
+    file=$pamdir/$service
+    tmp=$(staged_path "$service") || die "Lost track of the new $file."
+    cmp -s -- "$journal/$service.old" "$file" ||
+      die "$file changed while this was running; nothing was changed. Try again."
+    mv -Tf -- "$tmp" "$file" || die "Could not replace $file; nothing was changed."
   done
+  : >"$journal/committed"
+  rm -rf -- "$journal"
 
   if [[ $mode == on ]]; then
     echo "sudo and polkit now ask for the key's PIN and a touch."

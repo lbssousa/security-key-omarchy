@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.8.4 (2026-12-04)
+
+- The PIN switch works on a `pam_u2f.so` line that ends in a comment. Linux-PAM
+  reads a line only up to its first `#`, and the options were added after it,
+  so sudo and polkit ignored them while the overlay reported success. They now
+  go before the comment, and the overlay reads the current setting from the
+  same part of the line.
+- Changing sudo and polkit is one transaction that survives an interruption.
+  The originals and the new texts are kept in
+  `/var/lib/omarchy-security-key-pam/journal` until both files are in. A file
+  someone changed after it was read is never overwritten: the change stops and
+  nothing is replaced. A change cut short (a kill, a reboot) is rolled back by
+  the next run, which leaves alone any file changed since.
+
+Both found in the Omarchy plugin marketplace's review.
+
 ## 0.8.3 (2026-12-04)
 
 - Nothing an operation started outlives the helper. 0.8.2 had each program
