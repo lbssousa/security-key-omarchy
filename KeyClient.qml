@@ -6,7 +6,8 @@ import Quickshell.Io
 // registration waiting for a touch, a download) on its way out. When the
 // component is destroyed instead, Quickshell SIGKILLs the helper before it
 // can clean up; the programs it started die with it (PR_SET_PDEATHSIG, see
-// key-helper's die_with_parent), so no operation outlives the overlay.
+// key-helper's die_with_parent), and so does everything they started in turn
+// (key-helper's start_guard), so no operation outlives the overlay.
 Item {
   id: client
 

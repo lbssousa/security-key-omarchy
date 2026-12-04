@@ -95,6 +95,38 @@ test_refuses_a_bracketed_control() {
   assert_eq "$(find "$T/etc/pam.d" -name '*.new.*' | wc -l)" 0
 }
 
+test_a_bad_second_file_changes_neither() {
+  setup
+  echo "auth [success=done default=ignore] pam_u2f.so cue" >"$(pam polkit-1)"
+  cp "$(pam sudo)" "$T/sudo-before"
+  helper pin-on 2>/dev/null && fail "accepted a polkit line it can't change"
+  cmp -s "$T/sudo-before" "$(pam sudo)" || fail "sudo changed although polkit was refused"
+  assert_eq "$(find "$T/etc/pam.d" -name '*.new.*' -o -name '*.old.*' | wc -l)" 0
+}
+
+# mv fails when it would replace polkit-1, after sudo's was replaced.
+test_a_failed_second_replace_puts_the_first_back() {
+  setup
+  cp "$(pam sudo)" "$T/sudo-before"
+  cp "$(pam polkit-1)" "$T/polkit-before"
+  mkdir -p "$T/bin"
+  # shellcheck disable=SC2016 # the stub's own code, expanded when it runs
+  printf '%s\n' '#!/bin/bash' '[[ ${!#} == */polkit-1 ]] && exit 1' 'exec /usr/bin/mv "$@"' >"$T/bin/mv"
+  chmod +x "$T/bin/mv"
+  out=$(PATH=$T/bin:$PATH helper pin-on 2>&1) && fail "reported success"
+  [[ $out == *"Could not replace"*"polkit-1"* ]] || fail "unexpected error: $out"
+  cmp -s "$T/sudo-before" "$(pam sudo)" || fail "sudo was left changed"
+  cmp -s "$T/polkit-before" "$(pam polkit-1)" || fail "polkit-1 changed"
+  assert_eq "$(stat -c %a "$(pam sudo)")" 644
+  assert_eq "$(find "$T/etc/pam.d" -name '*.new.*' -o -name '*.old.*' | wc -l)" 0
+}
+
+test_success_leaves_no_copies() {
+  setup
+  helper pin-on >/dev/null || fail "pin-on failed"
+  assert_eq "$(find "$T/etc/pam.d" -name '*.new.*' -o -name '*.old.*' | wc -l)" 0
+}
+
 test_refuses_symlinked_file() {
   mkdir -p "$T/etc/pam.d" "$T/elsewhere"
   echo "auth sufficient pam_u2f.so cue" >"$T/elsewhere/sudo"

@@ -1102,6 +1102,44 @@ class RunnerTest(unittest.TestCase):
             parent.kill()
             parent.wait()
 
+    def test_the_whole_group_dies_with_a_killed_helper(self):
+        # ssh-keygen runs ssh-sk-helper, which PR_SET_PDEATHSIG doesn't reach
+        # (it only covers the helper's own children): the guard must.
+        driver = (
+            "import asyncio, importlib.machinery, importlib.util, sys\n"
+            "l = importlib.machinery.SourceFileLoader('h', sys.argv[1])\n"
+            "m = importlib.util.module_from_spec(importlib.util.spec_from_loader('h', l))\n"
+            "l.exec_module(m)\n"
+            "code = ('import os,subprocess,sys,time\\n'\n"
+            "        'p = subprocess.Popen([sys.executable, \"-I\", \"-c\", \"import time; time.sleep(60)\"],'\n"
+            "        ' stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)\\n'\n"
+            "        'open(%r, \"w\").write(str(p.pid))\\n'\n"
+            "        'time.sleep(60)') % sys.argv[2]\n"
+            "asyncio.run(m.Runner().run([sys.executable, '-I', '-c', code]))\n")
+        helper_path = os.path.join(os.path.dirname(__file__), "..", "..", "key-helper")
+        parent = subprocess.Popen([sys.executable, "-c", driver, helper_path, self.pidfile])
+        try:
+            deadline = time.time() + 10
+            while not os.path.exists(self.pidfile) or not open(self.pidfile).read():
+                self.assertLess(time.time(), deadline, "program never started")
+                time.sleep(0.05)
+            grandchild = int(open(self.pidfile).read())
+            parent.kill()
+            parent.wait()
+            deadline = time.time() + 5
+            while alive(grandchild):
+                self.assertLess(time.time(), deadline, "the program's child outlived the helper")
+                time.sleep(0.05)
+        finally:
+            parent.kill()
+            parent.wait()
+
+    def test_a_finished_run_leaves_no_guard_behind(self):
+        result, _ = self.run_(self.python("print('ok')"))
+        self.assertEqual(result.out, "ok\n")
+        children = pathlib.Path("/proc/%d/task/%d/children" % (os.getpid(), os.getpid())).read_text().split()
+        self.assertEqual(children, [])
+
     def test_output_past_the_limit_stops_the_program(self):
         result, _ = self.run_(self.python(
             "import os, sys, time\nopen(sys.argv[1], 'w').write(str(os.getpid()))\n"
