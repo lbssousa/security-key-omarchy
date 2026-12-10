@@ -27,7 +27,7 @@
   "securityKey.fido.pam.noHelper": "sudo ir polkit skaito raktus iš %1 (jūsų ten: %2). Norėdami registruoti raktus čia, įdiekite paketą security-key-omarchy.",
   "securityKey.fido.pam.otherFile": "sudo ir polkit skaito raktus iš %1 (jūsų ten: %2), o šis langas negali įrašyti raktų į tą failą: juos turi užregistruoti administratorius.",
   "securityKey.fido.pam.mixed": "sudo ir polkit skaito raktus iš skirtingų failų, todėl čia užregistruotas raktas neveiktų abiem: administratorius turi nukreipti juos į tą patį failą.",
-  "securityKey.fido.pam.missing": "sudo ir polkit dar neprašo saugos rakto: administratorius gali tai įjungti su omarchy-setup-security-fido2.",
+  "securityKey.fido.pam.missing": "sudo ir polkit dar neprašo saugos rakto: administratorius gali tai įjungti su %1.",
   "securityKey.fido.pinToggle": "Prašyti PIN kodo kartu su prisilietimu",
   "securityKey.fido.pinOn": "sudo ir polkit priima raktą tik su PIN kodu ir prisilietimu.",
   "securityKey.fido.pinOff": "sudo ir polkit priima raktą vien su prisilietimu.",

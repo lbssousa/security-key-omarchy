@@ -27,7 +27,7 @@
   "securityKey.fido.pam.noHelper": "sudo i polkit llegeixen les claus de %1 (vostres allà: %2). Per registrar claus aquí, instal·leu el paquet security-key-omarchy.",
   "securityKey.fido.pam.otherFile": "sudo i polkit llegeixen les claus de %1 (vostres allà: %2), i aquesta finestra no pot desar claus en aquest fitxer: les ha de registrar un administrador.",
   "securityKey.fido.pam.mixed": "sudo i polkit llegeixen les claus de fitxers diferents, de manera que una clau registrada aquí no funcionaria per a tots dos: un administrador els ha de fer apuntar al mateix fitxer.",
-  "securityKey.fido.pam.missing": "sudo i polkit encara no demanen cap clau de seguretat: un administrador ho pot activar amb omarchy-setup-security-fido2.",
+  "securityKey.fido.pam.missing": "sudo i polkit encara no demanen cap clau de seguretat: un administrador ho pot activar amb %1.",
   "securityKey.fido.pinToggle": "Demana el PIN juntament amb el toc",
   "securityKey.fido.pinOn": "sudo i polkit només accepten la clau amb el PIN i un toc.",
   "securityKey.fido.pinOff": "sudo i polkit accepten la clau només amb un toc.",

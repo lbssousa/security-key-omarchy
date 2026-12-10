@@ -9,7 +9,7 @@
 #   pkexec omarchy-security-key-pam pin-off   # touch alone
 #
 # Only ever changes the pam_u2f.so auth lines of /etc/pam.d/sudo and
-# /etc/pam.d/polkit-1, the ones omarchy-setup-security-fido2 writes, and in
+# /etc/pam.d/polkit-1, the ones Omarchy's FIDO2 setup (omarchy-security-fido2) writes, and in
 # them only the pinverification= and userpresence= options: pin-on sets
 # pinverification=1, pin-off drops it (the key's own default: no PIN unless
 # it always demands one), and both set userpresence=1. Every other line and

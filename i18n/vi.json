@@ -27,7 +27,7 @@
   "securityKey.fido.pam.noHelper": "sudo và polkit đọc khóa từ %1 (của bạn ở đó: %2). Để đăng ký khóa tại đây, hãy cài gói security-key-omarchy.",
   "securityKey.fido.pam.otherFile": "sudo và polkit đọc khóa từ %1 (của bạn ở đó: %2), và cửa sổ này không thể lưu khóa vào tệp đó: quản trị viên cần đăng ký chúng.",
   "securityKey.fido.pam.mixed": "sudo và polkit đọc khóa từ các tệp khác nhau, nên khóa đăng ký ở đây sẽ không dùng được cho cả hai: quản trị viên cần trỏ chúng về cùng một tệp.",
-  "securityKey.fido.pam.missing": "sudo và polkit chưa yêu cầu khóa bảo mật: quản trị viên có thể bật bằng omarchy-setup-security-fido2.",
+  "securityKey.fido.pam.missing": "sudo và polkit chưa yêu cầu khóa bảo mật: quản trị viên có thể bật bằng %1.",
   "securityKey.fido.pinToggle": "Yêu cầu PIN cùng với chạm",
   "securityKey.fido.pinOn": "sudo và polkit chỉ chấp nhận khóa khi có PIN và một lần chạm.",
   "securityKey.fido.pinOff": "sudo và polkit chấp nhận khóa chỉ với một lần chạm.",

@@ -31,6 +31,13 @@ test("registering is offered only where sudo and polkit read the key", () => {
   assert.equal(Model.targetNoticeKey(null), "")
 })
 
+test("the FIDO2 setup a no-pam notice names", () => {
+  assert.equal(Model.fido2Setup({ kind: "no-pam", path: "", setup: "omarchy-security-fido2" }), "omarchy-security-fido2")
+  // A target the helper didn't send (the overlay's own default) keeps the 4.6 name.
+  assert.equal(Model.fido2Setup({ kind: "no-pam", path: "" }), "omarchy-setup-security-fido2")
+  assert.equal(Model.fido2Setup(null), "omarchy-setup-security-fido2")
+})
+
 test("a key without a PIN is turned away only where a PIN is demanded", () => {
   assert.equal(Model.needsPin(true, { clientPin: false }), true)
   assert.equal(Model.needsPin(true, { clientPin: true }), false)

@@ -27,7 +27,7 @@
   "securityKey.fido.pam.noHelper": "sudo 和 polkit 从 %1 读取密钥（你在那里的密钥：%2）。要在这里注册密钥，请安装 security-key-omarchy 软件包。",
   "securityKey.fido.pam.otherFile": "sudo 和 polkit 从 %1 读取密钥（你在那里的密钥：%2），而此窗口无法将密钥保存到该文件：需要由管理员注册。",
   "securityKey.fido.pam.mixed": "sudo 和 polkit 从不同的文件读取密钥，因此这里注册的密钥无法同时用于两者：管理员需要让它们指向同一个文件。",
-  "securityKey.fido.pam.missing": "sudo 和 polkit 还不要求安全密钥：管理员可以用 omarchy-setup-security-fido2 开启。",
+  "securityKey.fido.pam.missing": "sudo 和 polkit 还不要求安全密钥：管理员可以用 %1 开启。",
   "securityKey.fido.pinToggle": "触摸时同时要求输入 PIN",
   "securityKey.fido.pinOn": "sudo 和 polkit 只在输入 PIN 并触摸后才接受密钥。",
   "securityKey.fido.pinOff": "sudo 和 polkit 只需触摸即可接受密钥。",

@@ -27,7 +27,7 @@
   "securityKey.fido.pam.noHelper": "sudo และ polkit อ่านกุญแจจาก %1 (ของคุณที่นั่น: %2) หากต้องการลงทะเบียนกุญแจที่นี่ ให้ติดตั้งแพ็กเกจ security-key-omarchy",
   "securityKey.fido.pam.otherFile": "sudo และ polkit อ่านกุญแจจาก %1 (ของคุณที่นั่น: %2) และหน้าต่างนี้บันทึกกุญแจลงในไฟล์นั้นไม่ได้: ผู้ดูแลระบบต้องเป็นผู้ลงทะเบียน",
   "securityKey.fido.pam.mixed": "sudo และ polkit อ่านกุญแจจากคนละไฟล์ กุญแจที่ลงทะเบียนที่นี่จึงใช้กับทั้งสองไม่ได้: ผู้ดูแลระบบต้องตั้งค่าให้ทั้งสองอ่านจากไฟล์เดียวกัน",
-  "securityKey.fido.pam.missing": "sudo และ polkit ยังไม่ขอกุญแจความปลอดภัย: ผู้ดูแลระบบเปิดใช้ได้ด้วย omarchy-setup-security-fido2",
+  "securityKey.fido.pam.missing": "sudo และ polkit ยังไม่ขอกุญแจความปลอดภัย: ผู้ดูแลระบบเปิดใช้ได้ด้วย %1",
   "securityKey.fido.pinToggle": "ขอ PIN พร้อมกับการแตะ",
   "securityKey.fido.pinOn": "sudo และ polkit ยอมรับกุญแจเมื่อมี PIN และการแตะเท่านั้น",
   "securityKey.fido.pinOff": "sudo และ polkit ยอมรับกุญแจด้วยการแตะเพียงอย่างเดียว",

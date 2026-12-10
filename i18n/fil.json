@@ -27,7 +27,7 @@
   "securityKey.fido.pam.noHelper": "Binabasa ng sudo at polkit ang mga key mula sa %1 (iyo roon: %2). Para makapag-register ng mga key dito, i-install ang package na security-key-omarchy.",
   "securityKey.fido.pam.otherFile": "Binabasa ng sudo at polkit ang mga key mula sa %1 (iyo roon: %2), at hindi makakapag-save ng mga key ang window na ito sa file na iyon: kailangang i-register ito ng administrator.",
   "securityKey.fido.pam.mixed": "Magkaibang file ang binabasa ng sudo at polkit para sa mga key, kaya hindi gagana sa dalawa ang key na naka-register dito: kailangang ituro ng administrator ang mga ito sa iisang file.",
-  "securityKey.fido.pam.missing": "Hindi pa humihingi ng security key ang sudo at polkit: maaaring buksan ito ng administrator gamit ang omarchy-setup-security-fido2.",
+  "securityKey.fido.pam.missing": "Hindi pa humihingi ng security key ang sudo at polkit: maaaring buksan ito ng administrator gamit ang %1.",
   "securityKey.fido.pinToggle": "Hingin ang PIN kasabay ng pagpindot",
   "securityKey.fido.pinOn": "Tinatanggap lang ng sudo at polkit ang key kapag may PIN at pagpindot.",
   "securityKey.fido.pinOff": "Tinatanggap ng sudo at polkit ang key sa pagpindot lang.",

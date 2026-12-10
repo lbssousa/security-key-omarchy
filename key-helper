@@ -115,6 +115,9 @@ SHARED_AUTHFILE = "/etc/fido2/fido2"
 # The package's helper that sets pinverification= on sudo's and polkit's
 # pam_u2f.so lines.
 PAM_HELPER = "omarchy-security-key-pam"
+# Omarchy's FIDO2 setup, named omarchy-security-fido2 after 4.6.1 and
+# omarchy-setup-security-fido2 until then.
+FIDO2_SETUPS = ("omarchy-security-fido2", "omarchy-setup-security-fido2")
 PKEXEC_REFUSED = (126, 127)
 # Making a resident SSH key waits for a touch, twice when it replaces one.
 CREATE_TIMEOUT_S = 120
@@ -751,9 +754,14 @@ class Runner:
         self.kill()
 
 
+def fido2_setup_command():
+    """The name Omarchy's FIDO2 setup goes by here (the newest when neither is found)."""
+    return next((name for name in FIDO2_SETUPS if shutil.which(name)), FIDO2_SETUPS[0])
+
+
 class Paths:
     def __init__(self, home=None, config=None, pam_dirs=None, runtime=None, shared_helper=None,
-                 shared_authfile=SHARED_AUTHFILE, pam_helper=None):
+                 shared_authfile=SHARED_AUTHFILE, pam_helper=None, fido2_setup=None):
         self.home = home or os.path.expanduser("~")
         # pam_u2f's default authfile: $XDG_CONFIG_HOME/Yubico/u2f_keys, else ~/.config.
         self.config = config or os.environ.get("XDG_CONFIG_HOME") or os.path.join(self.home, ".config")
@@ -763,6 +771,7 @@ class Paths:
         self.shared_helper = shared_helper if shared_helper is not None else (shutil.which(SHARED_HELPER) or "")
         self.shared_authfile = shared_authfile
         self.pam_helper = pam_helper if pam_helper is not None else (shutil.which(PAM_HELPER) or "")
+        self.fido2_setup = fido2_setup if fido2_setup is not None else fido2_setup_command()
 
     @property
     def authfile(self):
@@ -932,14 +941,15 @@ class Session:
         """Where a key registered now would go, and whether sudo and polkit would read it:
           own         the user's own list, which they read
           shared      the user's line of SHARED_AUTHFILE, through this package's helper
-          no-pam      neither asks for a key (Omarchy's setup turns that on, and registers one)
+          no-pam      neither asks for a key (Omarchy's setup, named in "setup", turns that on
+                      and registers one)
           no-helper   they read SHARED_AUTHFILE, without the helper here to write to it
           other-file  they read a file the helper doesn't write
           mixed       they read different files, so a key would only work for one
         """
         paths = self.pam_paths(pam or self.pam_state())
         if not paths:
-            return {"kind": "no-pam", "path": ""}
+            return {"kind": "no-pam", "path": "", "setup": self.paths.fido2_setup}
         if len(paths) > 1:
             return {"kind": "mixed", "path": ""}
         path = paths.pop()

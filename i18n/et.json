@@ -27,7 +27,7 @@
   "securityKey.fido.pam.noHelper": "sudo ja polkit loevad võtmeid failist %1 (sinu omad seal: %2). Võtmete siin registreerimiseks paigalda pakett security-key-omarchy.",
   "securityKey.fido.pam.otherFile": "sudo ja polkit loevad võtmeid failist %1 (sinu omad seal: %2) ja see aken ei saa sellesse faili võtmeid salvestada: need peab registreerima administraator.",
   "securityKey.fido.pam.mixed": "sudo ja polkit loevad võtmeid eri failidest, nii et siin registreeritud võti ei töötaks mõlemale: administraator peab need suunama samale failile.",
-  "securityKey.fido.pam.missing": "sudo ja polkit ei küsi veel turvavõtit: administraator saab selle sisse lülitada käsuga omarchy-setup-security-fido2.",
+  "securityKey.fido.pam.missing": "sudo ja polkit ei küsi veel turvavõtit: administraator saab selle sisse lülitada käsuga %1.",
   "securityKey.fido.pinToggle": "Küsi puudutuse kõrval ka PIN-koodi",
   "securityKey.fido.pinOn": "sudo ja polkit aktsepteerivad võtit ainult PIN-koodi ja puudutusega.",
   "securityKey.fido.pinOff": "sudo ja polkit aktsepteerivad võtit ainult puudutusega.",

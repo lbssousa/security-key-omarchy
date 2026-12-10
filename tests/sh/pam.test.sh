@@ -11,7 +11,7 @@ assert_eq() { [[ $1 == "$2" ]] || fail "expected [$2], got [$1]"; }
 helper() { SECURITY_KEY_PAM_ROOT=$T fakeroot -- "$REPO/bin/omarchy-security-key-pam" "$1"; }
 pam() { echo "$T/etc/pam.d/$1"; }
 
-# What omarchy-setup-security-fido2 writes, below other modules.
+# What Omarchy's FIDO2 setup (omarchy-security-fido2) writes, below other modules.
 setup() {
   mkdir -p "$T/etc/pam.d"
   cat >"$(pam sudo)" <<'EOF'

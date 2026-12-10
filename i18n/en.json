@@ -27,7 +27,7 @@
   "securityKey.fido.pam.noHelper": "sudo and polkit read keys from %1 (yours there: %2). To register keys here, install the security-key-omarchy package.",
   "securityKey.fido.pam.otherFile": "sudo and polkit read keys from %1 (yours there: %2), and this overlay can't save keys in that file: an administrator has to register them.",
   "securityKey.fido.pam.mixed": "sudo and polkit read keys from different files, so a key registered here wouldn't work for both: an administrator has to point them at the same file.",
-  "securityKey.fido.pam.missing": "sudo and polkit don't ask for a security key yet: an administrator can turn that on with omarchy-setup-security-fido2.",
+  "securityKey.fido.pam.missing": "sudo and polkit don't ask for a security key yet: an administrator can turn that on with %1.",
   "securityKey.fido.pinToggle": "Ask for the PIN along with the touch",
   "securityKey.fido.pinOn": "sudo and polkit take the key only with its PIN and a touch.",
   "securityKey.fido.pinOff": "sudo and polkit take the key with a touch alone.",

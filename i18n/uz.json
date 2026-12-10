@@ -27,7 +27,7 @@
   "securityKey.fido.pam.noHelper": "sudo va polkit kalitlarni %1 dan o'qiydi (u yerdagi siznikilar: %2). Bu yerda kalitlarni ro'yxatdan o'tkazish uchun security-key-omarchy paketini o'rnating.",
   "securityKey.fido.pam.otherFile": "sudo va polkit kalitlarni %1 dan o'qiydi (u yerdagi siznikilar: %2), bu oyna esa o'sha faylga kalit saqlay olmaydi: ularni administrator ro'yxatdan o'tkazishi kerak.",
   "securityKey.fido.pam.mixed": "sudo va polkit kalitlarni turli fayllardan o'qiydi, shuning uchun bu yerda ro'yxatdan o'tgan kalit ikkalasida ishlamaydi: administrator ikkalasini bitta faylga yo'naltirishi kerak.",
-  "securityKey.fido.pam.missing": "sudo va polkit hali xavfsizlik kalitini so'ramaydi: administrator buni omarchy-setup-security-fido2 bilan yoqishi mumkin.",
+  "securityKey.fido.pam.missing": "sudo va polkit hali xavfsizlik kalitini so'ramaydi: administrator buni %1 bilan yoqishi mumkin.",
   "securityKey.fido.pinToggle": "Teginish bilan birga PIN so'rash",
   "securityKey.fido.pinOn": "sudo va polkit kalitni faqat PIN kodi va teginish bilan qabul qiladi.",
   "securityKey.fido.pinOff": "sudo va polkit kalitni faqat teginish bilan qabul qiladi.",

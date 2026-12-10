@@ -27,7 +27,7 @@
   "securityKey.fido.pam.noHelper": "sudo ve polkit anahtarları %1 dosyasından okuyor (oradaki sizinkiler: %2). Anahtarları buradan kaydetmek için security-key-omarchy paketini kurun.",
   "securityKey.fido.pam.otherFile": "sudo ve polkit anahtarları %1 dosyasından okuyor (oradaki sizinkiler: %2) ve bu pencere o dosyaya anahtar kaydedemiyor: bunları bir yöneticinin kaydetmesi gerekir.",
   "securityKey.fido.pam.mixed": "sudo ve polkit anahtarları farklı dosyalardan okuyor, bu yüzden burada kaydedilen bir anahtar ikisinde birden çalışmaz: bir yöneticinin ikisini de aynı dosyaya yönlendirmesi gerekir.",
-  "securityKey.fido.pam.missing": "sudo ve polkit henüz güvenlik anahtarı istemiyor: bir yönetici bunu omarchy-setup-security-fido2 ile açabilir.",
+  "securityKey.fido.pam.missing": "sudo ve polkit henüz güvenlik anahtarı istemiyor: bir yönetici bunu %1 ile açabilir.",
   "securityKey.fido.pinToggle": "Dokunmayla birlikte PIN iste",
   "securityKey.fido.pinOn": "sudo ve polkit anahtarı yalnızca PIN'i ve bir dokunuşla kabul eder.",
   "securityKey.fido.pinOff": "sudo ve polkit anahtarı yalnızca bir dokunuşla kabul eder.",

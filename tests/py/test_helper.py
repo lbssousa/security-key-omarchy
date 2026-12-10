@@ -12,6 +12,7 @@ import sys
 import tempfile
 import time
 import unittest
+from unittest import mock
 
 HELPER = pathlib.Path(__file__).resolve().parents[2] / "key-helper"
 loader = importlib.machinery.SourceFileLoader("key_helper", str(HELPER))
@@ -289,6 +290,22 @@ class SessionTest(unittest.TestCase):
     def test_register_refused_when_no_service_asks_for_a_key(self):
         (self.pam / "sudo").write_text("auth include system-auth\n")
         self.assert_register_refused("no-pam")
+
+    def test_no_pam_names_the_fido2_setup_found(self):
+        (self.pam / "sudo").write_text("auth include system-auth\n")
+        bin_dir = pathlib.Path(self.tmp.name) / "bin"
+        bin_dir.mkdir()
+        for names, expected in [((), "omarchy-security-fido2"),
+                                (("omarchy-setup-security-fido2",), "omarchy-setup-security-fido2"),
+                                (("omarchy-setup-security-fido2", "omarchy-security-fido2"), "omarchy-security-fido2")]:
+            for name in names:
+                (bin_dir / name).write_text("#!/bin/sh\n")
+                (bin_dir / name).chmod(0o755)
+            with mock.patch.dict(os.environ, {"PATH": str(bin_dir)}):
+                self.assertEqual(helper.fido2_setup_command(), expected, names)
+        self.paths.fido2_setup = "omarchy-setup-security-fido2"
+        self.assertEqual(self.session.fido_target(),
+                         {"kind": "no-pam", "path": "", "setup": "omarchy-setup-security-fido2"})
 
     def test_register_refused_without_the_helper(self):
         (self.pam / "sudo").write_text("auth sufficient pam_u2f.so cue authfile=/etc/fido2/fido2\n")

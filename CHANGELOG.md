@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.8.5 (2026-12-10)
+
+- Ready for Omarchy's next release, which renames its FIDO2 setup from
+  `omarchy-setup-security-fido2` to `omarchy-security-fido2` and drops the old
+  name. `omarchy-security-key`'s terminal fallback and the overlay's "sudo and
+  polkit don't ask for a security key yet" notice use whichever name is
+  installed, so both work on Omarchy 4.6.1 and on the next release.
+
 ## 0.8.4 (2026-12-04)
 
 - The PIN switch works on a `pam_u2f.so` line that ends in a comment. Linux-PAM

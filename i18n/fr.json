@@ -27,7 +27,7 @@
   "securityKey.fido.pam.noHelper": "sudo et polkit lisent les clés dans %1 (les vôtres : %2). Pour enregistrer des clés ici, installez le paquet security-key-omarchy.",
   "securityKey.fido.pam.otherFile": "sudo et polkit lisent les clés dans %1 (les vôtres : %2), et cette fenêtre ne peut pas enregistrer de clés dans ce fichier : un administrateur doit les enregistrer.",
   "securityKey.fido.pam.mixed": "sudo et polkit lisent les clés dans des fichiers différents : une clé enregistrée ici ne fonctionnerait donc pas pour les deux. Un administrateur doit les faire pointer vers le même fichier.",
-  "securityKey.fido.pam.missing": "sudo et polkit ne demandent pas encore de clé de sécurité : un administrateur peut l'activer avec omarchy-setup-security-fido2.",
+  "securityKey.fido.pam.missing": "sudo et polkit ne demandent pas encore de clé de sécurité : un administrateur peut l'activer avec %1.",
   "securityKey.fido.pinToggle": "Demander le PIN en plus du toucher",
   "securityKey.fido.pinOn": "sudo et polkit n'acceptent la clé qu'avec son PIN et un toucher.",
   "securityKey.fido.pinOff": "sudo et polkit acceptent la clé avec un simple toucher.",

@@ -90,9 +90,9 @@ switch does ([below](#the-pin)).
 | `~/.config/Yubico/u2f_keys` (no `authfile=` option) | Saves there |
 | Any other file | Refused: an administrator has to register the key |
 | Different files | Refused: an administrator has to point them at the same file |
-| Nothing yet (neither asks for a key) | Refused: points to `omarchy-setup-security-fido2` |
+| Nothing yet (neither asks for a key) | Refused: points to Omarchy's FIDO2 setup (`omarchy-security-fido2`, or `omarchy-setup-security-fido2` up to Omarchy 4.6.1) |
 
-Omarchy's own `omarchy-setup-security-fido2` pins sudo and polkit to
+Omarchy's own FIDO2 setup pins sudo and polkit to
 `/etc/fido2/fido2`, which belongs to root. That script writes one registration,
 but the file can hold several: the overlay runs `pkexec
 omarchy-security-key-authfile add` (or `remove-key`, with the key's handle) and

@@ -27,7 +27,7 @@
   "securityKey.fido.pam.noHelper": "sudo un polkit lasa atslēgas no %1 (jūsējās tur: %2). Lai reģistrētu atslēgas šeit, instalējiet pakotni security-key-omarchy.",
   "securityKey.fido.pam.otherFile": "sudo un polkit lasa atslēgas no %1 (jūsējās tur: %2), un šis logs nevar saglabāt atslēgas tajā failā: tās jāreģistrē administratoram.",
   "securityKey.fido.pam.mixed": "sudo un polkit lasa atslēgas no dažādiem failiem, tāpēc šeit reģistrēta atslēga nedarbotos abiem: administratoram tie jānorāda uz vienu failu.",
-  "securityKey.fido.pam.missing": "sudo un polkit vēl neprasa drošības atslēgu: administrators to var ieslēgt ar omarchy-setup-security-fido2.",
+  "securityKey.fido.pam.missing": "sudo un polkit vēl neprasa drošības atslēgu: administrators to var ieslēgt ar %1.",
   "securityKey.fido.pinToggle": "Prasīt PIN kopā ar pieskārienu",
   "securityKey.fido.pinOn": "sudo un polkit pieņem atslēgu tikai ar tās PIN un pieskārienu.",
   "securityKey.fido.pinOff": "sudo un polkit pieņem atslēgu tikai ar pieskārienu.",
