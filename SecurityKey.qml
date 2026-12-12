@@ -67,14 +67,15 @@ Item {
   // The command running in the helper ("fido.register", "gpg.import", …).
   property string op: ""
   readonly property bool busy: op !== ""
-  // The remove button waiting for its confirmation: Model.removeId(), or "".
+  // The remove button waiting for its confirmation: Model.removeId(),
+  // credentialId() or sshKeyId(), or "".
   property string pendingRemove: ""
 
   // The action the PIN dialog is open for ("fido.register", "ssh.import"),
   // and what it says.
   property string pinOp: ""
   property var pinState: ({ text: "", tone: "info" })
-  // What goes with it besides the PIN: { name } or { options }.
+  // What goes with it besides the PIN: { name, id } or { options }.
   property var pinArgs: ({})
 
   // The tab picked ("fido", "gpg", "ssh"); `tab` is the one shown, the
@@ -202,7 +203,7 @@ Item {
 
   // Registering, importing or making SSH keys take the key's PIN when it has
   // one, deleting one always: asked in the dialog, which then shows the
-  // touch and any error. <args> go with the command ({ name }, { options }).
+  // touch and any error. <args> go with the command ({ name, id }, { options }).
   function askPin(command, args) {
     if (root.busy || root.device === null) return
     root.pendingRemove = ""
@@ -270,19 +271,23 @@ Item {
   // Enter on it): the first asks, the second runs.
   function remove(kind, which) {
     if (root.busy) return
-    // A FIDO2 registration is confirmed and removed as itself, not as a row:
-    // the list may change between the two presses.
+    // A FIDO2 registration is confirmed and removed as itself, not as a row,
+    // and an SSH key (one of sshKeys) as what its file holds, not as a file
+    // name: the list may change between the two presses.
     var credential = kind === "fido" ? root.credentials[which] : null
     if (kind === "fido" && !credential) return
-    var id = kind === "fido" ? Model.credentialId(credential) : Model.removeId(kind, which)
+    var ssh = kind === "ssh" || kind === "sshdel"
+    if (ssh && !which) return
+    var id = kind === "fido" ? Model.credentialId(credential) : ssh ? Model.sshKeyId(kind, which) : Model.removeId(kind, which)
     if (root.pendingRemove !== id) {
       root.pendingRemove = id
       return
     }
     if (kind === "fido") run({ cmd: "fido.remove", store: credential.store, credential: credential.credential })
-    else if (kind === "ssh") run({ cmd: "ssh.remove", name: which })
+    else if (kind === "ssh") run({ cmd: "ssh.remove", name: which.name, id: which.id })
     // Deleting from the security key: the PIN dialog, with the warning again.
-    else if (kind === "sshdel") askPin("ssh.delete", { name: which })
+    // The PIN given there is for this very key.
+    else if (kind === "sshdel") askPin("ssh.delete", { name: which.name, id: which.id })
     else run({ cmd: "gpg.remove", fingerprint: which })
   }
 
@@ -293,7 +298,7 @@ Item {
     if (id === "") return
     var still = id.indexOf("gpg:") === 0 ? gpgSection.canRemove && gpgSection.asking
       : id.indexOf("fido:") === 0 ? Model.hasCredential(root.credentials, id)
-      : Model.hasSshKey(root.sshKeys, id.substring(id.indexOf(":") + 1))
+      : Model.hasSshKeyId(root.sshKeys, id)
     if (!still) root.pendingRemove = ""
   }
 
@@ -340,6 +345,8 @@ Item {
       }
       checkPending()
       if (root.pinOp !== "" && !root.busy && root.device === null) closePin()
+      // The key the PIN is asked for is no longer there: don't ask.
+      if (root.pinOp === "ssh.delete" && !root.busy && !Model.hasSshKeyId(root.sshKeys, Model.sshKeyId("sshdel", root.pinArgs))) closePin()
     } else if (m.type === "busy") {
       if (inDialog && m.stage === "touch") root.pinState = { text: tr.t("securityKey.touch"), tone: "info" }
       else if (m.stage === "touch") setStatus(section, tr.t("securityKey.touch"), "info")
@@ -355,6 +362,7 @@ Item {
       else if (m.op === "gpg.trust") setStatus("gpg", tr.t("securityKey.gpg.trustedDone"), "success")
       else if (m.op === "gpg.remove") setStatus("gpg", tr.t("securityKey.gpg.removed"), "info")
       else if (m.op === "ssh.remove") setStatus("ssh", tr.t("securityKey.ssh.removed", "Removed from ~/.ssh: %1").arg(Model.ltr(String(m.name || ""))), "info")
+      else if (m.op === "ssh.delete" && m.kept) setStatus("ssh", errorText("ssh-changed", m.kept), "error")
       else if (m.op === "ssh.delete") setStatus("ssh", tr.t("securityKey.ssh.deleted", "Deleted from the security key, with its copy: %1").arg(Model.ltr(String(m.name || ""))), "info")
       else if (m.op === "ssh.host") {
         sshSection.persistEditing = ""
@@ -391,6 +399,10 @@ Item {
         root.pinArgs = { options: Object.assign({}, root.pinArgs.options, { replace: true }) }
         root.pinState = { text: errorText(m.code, m.detail), tone: "error" }
         Qt.callLater(root.focusPin)
+      } else if (inDialog && m.code === "ssh-changed") {
+        // Not the key the PIN was asked for any more: trying again can't help.
+        closePin()
+        setStatus(section, errorText(m.code, m.detail), "error")
       } else if (inDialog) {
         root.pinState = { text: errorText(m.code, m.detail), tone: "error" }
         Qt.callLater(root.focusPin)
@@ -437,7 +449,7 @@ Item {
         root.remove("fido", item.index)
         if (root.pendingRemove !== "") fidoSection.focusRemove(item.index)
       } else {
-        root.remove("ssh", item.name)
+        root.remove("ssh", root.sshKeys[item.index])
         if (root.pendingRemove !== "") sshSection.focusRemove(item.index)
       }
     } else {
@@ -785,10 +797,10 @@ Item {
                 onCreateOpened: root.openCreate()
                 onCreateClosed: root.closeCreate()
                 onCreateRequested: function(options) { root.askPin("ssh.create", { options: options }) }
-                onRemoveRequested: function(name) { root.remove("ssh", name) }
-                onDeleteRequested: function(name) {
-                  root.remove("sshdel", name)
-                  if (root.pendingRemove !== "") sshSection.focusDelete(name)
+                onRemoveRequested: function(key) { root.remove("ssh", key) }
+                onDeleteRequested: function(key) {
+                  root.remove("sshdel", key)
+                  if (root.pendingRemove !== "") sshSection.focusDelete(key.name)
                 }
                 onHostRequested: function(name, enable) { root.run({ cmd: "ssh.host", name: name, enable: enable }) }
                 onPersistRequested: function(name, minutes) { root.run({ cmd: "ssh.persist", name: name, minutes: minutes }) }

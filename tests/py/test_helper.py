@@ -200,7 +200,8 @@ class SessionTest(unittest.TestCase):
         self.assertEqual(state["target"]["kind"], "own")
         self.assertEqual(state["card"]["serial"], "20373235")
         self.assertEqual((state["keyState"], state["trusted"]), ("ready", True))
-        self.assertEqual(state["sshKeys"], [{"name": "id_ed25519_sk_rk", "application": "", "host": "",
+        self.assertEqual(state["sshKeys"], [{"name": "id_ed25519_sk_rk", "id": self.ssh_id("id_ed25519_sk_rk"),
+                                             "application": "", "host": "",
                                              "hostState": "", "persistMinutes": 0}])
         self.assertEqual(len(state["sshDefaults"]["user"]), 16)
         self.assertEqual(state["sshDefaults"]["comment"].split("@")[0], "ada")
@@ -671,12 +672,12 @@ class SessionTest(unittest.TestCase):
         for name in ("id_ed25519_sk_rk_x", "id_ed25519_sk_rk_x.pub", "id_ed25519", "id_ed25519.pub"):
             (ssh / name).write_text("k")
         self.registered()
-        self.run_op(self.session.ssh_remove("id_ed25519_sk_rk_x"))
+        self.run_op(self.session.ssh_remove("id_ed25519_sk_rk_x", self.ssh_id("id_ed25519_sk_rk_x")))
         self.assertEqual(self.last("done"), {"type": "done", "op": "ssh.remove", "name": "id_ed25519_sk_rk_x"})
         for name in ("id_ed25519", "../.ssh/id_ed25519", "id_ed25519_sk_rk_x"):
             self.events.clear()
-            self.run_op(self.session.ssh_remove(name))
-            self.assertEqual(self.last("error")["code"], "remove-failed")
+            self.run_op(self.session.ssh_remove(name, self.ssh_id(name)))
+            self.assertEqual(self.last("error")["code"], "ssh-changed")
         self.assertEqual(sorted(os.listdir(ssh)), ["id_ed25519", "id_ed25519.pub"])
 
 
@@ -750,6 +751,9 @@ class SessionTest(unittest.TestCase):
         (ssh / name).write_text(handle_text(application, credential, point, cipher))
         (ssh / (name + ".pub")).write_text(pub_text(application, point))
         return ssh
+
+    def ssh_id(self, name):
+        return self.session.ssh_pair(name)[0]
 
     def test_parse_public_and_handle(self):
         public = helper.parse_public(pub_text("ssh:github.com"))
@@ -864,7 +868,7 @@ class SessionTest(unittest.TestCase):
             return None
 
         self.runner.hook = token
-        self.run_op(self.session.ssh_delete(name, "4321"))
+        self.run_op(self.session.ssh_delete(name, self.ssh_id(name), "4321"))
         listed = self.runner.ran("fido2-token", "-L", "-k")[0]
         self.assertEqual((listed[0][3:], listed[1]), (["ssh:github.com", "/dev/hidraw1"], "4321\n"))
         deleted = self.runner.ran("fido2-token", "-D")[0]
@@ -887,20 +891,93 @@ class SessionTest(unittest.TestCase):
             return None
 
         self.runner.hook = token
-        self.run_op(self.session.ssh_delete(name, "4321"))
+        self.run_op(self.session.ssh_delete(name, self.ssh_id(name), "4321"))
         self.assertEqual(self.last("error")["code"], "ssh-not-on-key")
         self.assertEqual(self.runner.ran("fido2-token", "-D"), [])
         self.assertTrue((ssh / name).exists())
 
+    def on_token(self, *credentials, during=None):
+        """A security key holding <credentials>; during[action]() runs while
+        fido2-token does that action (-L or -D)."""
+        self.registered()
+
+        async def token(args, stdin, env, cwd):
+            if args[0] == "fido2-token" and during and args[1] in during and args[2:3] in (["-k"], ["-i"]):
+                during[args[1]]()
+            if args[:3] == ["fido2-token", "-L", "-k"]:
+                return helper.Result(0, token_listing(*credentials))
+            return None
+
+        self.runner.hook = token
+
+    def test_remove_and_delete_refuse_a_key_that_took_the_name(self):
+        # Both keys are on the security key: only the id tells them apart.
+        name = "id_ed25519_sk_rk_github.com"
+        self.on_token(b"MINE" * 16, b"NEW!" * 16)
+        ssh = self.ssh_key(name, "ssh:github.com", credential=b"MINE" * 16)
+        self.run_op(self.session.refresh())
+        confirmed = self.last("state")["sshKeys"][0]["id"]
+        # Same application and public key, so only the handle differs.
+        self.ssh_key(name, "ssh:github.com", credential=b"NEW!" * 16)
+        for command in (lambda: self.session.ssh_delete(name, confirmed, "4321"),
+                        lambda: self.session.ssh_remove(name, confirmed)):
+            self.events.clear()
+            self.run_op(command())
+            self.assertEqual(self.last("error")["code"], "ssh-changed")
+            self.assertFalse([e for e in self.events if e["type"] == "done"])
+            # The overlay gets the key that is there now.
+            self.assertEqual(self.events[-1]["type"], "state")
+            self.assertNotEqual(self.events[-1]["sshKeys"][0]["id"], confirmed)
+        self.assertEqual(self.runner.ran("fido2-token", "-L", "-k"), [])
+        self.assertEqual(self.runner.ran("fido2-token", "-D"), [])
+        self.assertTrue((ssh / name).exists() and (ssh / (name + ".pub")).exists())
+
+    def test_delete_keeps_a_copy_replaced_meanwhile(self):
+        # Replaced while the security key lists, or deletes: the credential
+        # confirmed goes, the files that took its place stay.
+        name = "id_ed25519_sk_rk_github.com"
+        for action in ("-L", "-D"):
+            with self.subTest(action):
+                self.events.clear()
+                self.runner.calls.clear()
+                ssh = self.ssh_key(name, "ssh:github.com", credential=b"MINE" * 16)
+                self.on_token(b"MINE" * 16, b"NEW!" * 16, during={
+                    action: lambda: self.ssh_key(name, "ssh:github.com", credential=b"NEW!" * 16)})
+                self.run_op(self.session.ssh_host(name, True))
+                self.run_op(self.session.ssh_delete(name, self.ssh_id(name), "4321"))
+                deleted = self.runner.ran("fido2-token", "-D")
+                self.assertEqual([d[0][3] for d in deleted], [base64.b64encode(b"MINE" * 16).decode()])
+                self.assertEqual((ssh / name).read_text(), handle_text("ssh:github.com", b"NEW!" * 16))
+                self.assertIn(name, (ssh / "config.d" / "github.com.conf").read_text())
+                self.assertIn("left alone", self.last("done")["kept"])
+
+    def test_the_id_of_files_that_cannot_be_read(self):
+        name = "id_ed25519_sk_rk_x"
+        ssh = self.ssh_key(name, "ssh:x")
+        ids = {self.ssh_id(name)}
+        (ssh / (name + ".pub")).unlink()
+        ids.add(self.ssh_id(name))
+        (ssh / (name + ".pub")).symlink_to("elsewhere")
+        ids.add(self.ssh_id(name))
+        (ssh / name).write_bytes(b"\xff\xfe")
+        ids.add(self.ssh_id(name))
+        self.assertEqual(len(ids), 4)
+        self.assertEqual(self.ssh_id(name), self.ssh_id(name))
+        # Such a copy can still be removed, the link and not what it points at.
+        (ssh / "elsewhere").write_text("k")
+        self.registered()
+        self.run_op(self.session.ssh_remove(name, self.ssh_id(name)))
+        self.assertEqual(os.listdir(ssh), ["elsewhere"])
+
     def test_delete_checks_everything_before_touching_the_key(self):
         self.registered()
         ssh = self.ssh_key("id_ed25519_sk_rk_x", "ssh:x", cipher=b"aes256-ctr")
-        self.run_op(self.session.ssh_delete("id_ed25519_sk_rk_x", "4321"))
+        self.run_op(self.session.ssh_delete("id_ed25519_sk_rk_x", self.ssh_id("id_ed25519_sk_rk_x"), "4321"))
         self.assertEqual(self.last("error")["code"], "ssh-encrypted")
         # The .pub of another key next to this handle.
         self.ssh_key("id_ed25519_sk_rk_y", "ssh:y")
         (ssh / "id_ed25519_sk_rk_y.pub").write_text(pub_text("ssh:y", point=b"\x02" * 32))
-        self.run_op(self.session.ssh_delete("id_ed25519_sk_rk_y", "4321"))
+        self.run_op(self.session.ssh_delete("id_ed25519_sk_rk_y", self.ssh_id("id_ed25519_sk_rk_y"), "4321"))
         self.assertEqual(self.last("error")["code"], "ssh-damaged")
         # A drop-in edited by hand that lists the key.
         name = "id_ed25519_sk_rk_github.com"
@@ -908,7 +985,7 @@ class SessionTest(unittest.TestCase):
         (ssh / "config.d").mkdir()
         (ssh / "config.d" / "github.com.conf").write_text(
             helper.drop_in_text([name], ("git", "github.com", "")) + "    ForwardAgent no\n")
-        self.run_op(self.session.ssh_delete(name, "4321"))
+        self.run_op(self.session.ssh_delete(name, self.ssh_id(name), "4321"))
         self.assertEqual(self.last("error")["code"], "ssh-config-edited")
         self.assertEqual(self.runner.ran("fido2-token", "-L", "-k"), [])
         self.assertEqual(self.runner.ran("fido2-token", "-D"), [])
@@ -923,7 +1000,7 @@ class SessionTest(unittest.TestCase):
             return None
 
         self.runner.hook = token
-        self.run_op(self.session.ssh_delete("id_ed25519_sk_rk_x", "0000"))
+        self.run_op(self.session.ssh_delete("id_ed25519_sk_rk_x", self.ssh_id("id_ed25519_sk_rk_x"), "0000"))
         self.assertEqual(self.last("error")["code"], "pin-invalid")
         self.assertEqual(self.runner.ran("fido2-token", "-D"), [])
 
@@ -951,7 +1028,7 @@ class SessionTest(unittest.TestCase):
         self.run_op(self.session.ssh_host(name, True))
         self.assertEqual((ssh / "config").read_text().count("Include"), 1)
         # Removing the copy takes its line, and the drop-in with its last key.
-        self.run_op(self.session.ssh_remove(name))
+        self.run_op(self.session.ssh_remove(name, self.ssh_id(name)))
         self.assertFalse(drop_in.exists())
 
     def test_connection_reuse_per_host(self):
@@ -1039,7 +1116,7 @@ class SessionTest(unittest.TestCase):
         self.assertEqual(self.last("error")["code"], "ssh-config-foreign")
         self.assertEqual(drop_in.read_text(), "Host github.com\n    User git\n")
         # Removing the copy leaves that file alone too.
-        self.run_op(self.session.ssh_remove(name))
+        self.run_op(self.session.ssh_remove(name, self.ssh_id(name)))
         self.assertEqual(self.last("done")["op"], "ssh.remove")
         self.assertEqual(drop_in.read_text(), "Host github.com\n    User git\n")
 
@@ -1140,6 +1217,8 @@ class SessionTest(unittest.TestCase):
         self.session.handle_line("[1]")
         self.session.handle_line('{"cmd":"gpg.remove"}')
         self.session.handle_line('{"cmd":"fido.remove","index":0}')
+        self.session.handle_line('{"cmd":"ssh.remove","name":"id_ed25519_sk_rk"}')
+        self.session.handle_line('{"cmd":"ssh.delete","name":"id_ed25519_sk_rk","pin":"4321"}')
         self.session.handle_line('{"cmd":"fido.remove","store":"/x","credential":1}')
         self.assertIsNone(self.session.op)
 

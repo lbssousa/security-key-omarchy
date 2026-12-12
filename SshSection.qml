@@ -16,7 +16,7 @@ Section {
 
   property var strings: null
   property var device: null
-  // key-helper's entries: { name, application, host, hostState }.
+  // key-helper's entries: { name, id, application, host, hostState }.
   property var present: []
   // Suggestions for a new key: { user, comment }.
   property var defaults: ({ user: "", comment: "" })
@@ -24,7 +24,7 @@ Section {
   property bool creating: false
   // The key just made: { name, publicKey }, or null.
   property var created: null
-  // The remove or delete button waiting for confirmation (Model.removeId), or "".
+  // The remove or delete button waiting for confirmation (Model.sshKeyId), or "".
   property string pending: ""
   property bool busy: false
   property bool running: false
@@ -41,8 +41,8 @@ Section {
   signal createOpened()
   signal createClosed()
   signal createRequested(var options)
-  signal removeRequested(string name)
-  signal deleteRequested(string name)
+  signal removeRequested(var key)
+  signal deleteRequested(var key)
   signal hostRequested(string name, bool enable)
   signal persistRequested(string name, int minutes)
   // Sets the host up with its connection reuse, as omarchy-yubikey asks for
@@ -151,8 +151,8 @@ Section {
       required property int index
       readonly property alias removeButton: removeButton
       readonly property alias deleteButton: deleteButton
-      readonly property bool asking: ssh.pending === Model.removeId("ssh", modelData.name)
-      readonly property bool askingDelete: ssh.pending === Model.removeId("sshdel", modelData.name)
+      readonly property bool asking: ssh.pending === Model.sshKeyId("ssh", modelData)
+      readonly property bool askingDelete: ssh.pending === Model.sshKeyId("sshdel", modelData)
       readonly property string removeLabel: asking ? ssh.t("securityKey.fido.confirmRemove") : ssh.t("securityKey.ssh.removeCopy")
       width: parent ? parent.width : 0
       height: rowContent.implicitHeight + Style.spacing.lg * 2
@@ -208,7 +208,7 @@ Section {
             foreground: row.asking ? ssh.urgent : ssh.foreground
             accent: ssh.accent
             fontFamily: ssh.fontFamily
-            onClicked: ssh.removeRequested(row.modelData.name)
+            onClicked: ssh.removeRequested(row.modelData)
           }
 
           Button {
@@ -223,7 +223,7 @@ Section {
             foreground: ssh.urgent
             accent: ssh.accent
             fontFamily: ssh.fontFamily
-            onClicked: ssh.deleteRequested(row.modelData.name)
+            onClicked: ssh.deleteRequested(row.modelData)
           }
 
           Button {
