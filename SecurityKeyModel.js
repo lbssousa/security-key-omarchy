@@ -160,10 +160,28 @@ function nextTab(tabs, current, by) {
   return tabs[(at + by + tabs.length * 2) % tabs.length]
 }
 
-// What a remove button asks to confirm: "fido:0", "ssh:<file>",
-// "sshdel:<file>" (deleting the key from the security key), "gpg".
+// What a remove button asks to confirm: "ssh:<file>", "sshdel:<file>"
+// (deleting the key from the security key), "gpg:<fingerprint>";
+// credentialId() for FIDO2.
 function removeId(kind, which) {
-  return kind === "gpg" ? "gpg" : kind + ":" + which
+  return kind + ":" + which
+}
+
+// The fingerprint that identifies the OpenPGP card's key, or "".
+function cardFingerprint(card) {
+  return (card && card.fingerprints && card.fingerprints[0]) || ""
+}
+
+// The same for a registered FIDO2 key: the credential itself and the file it
+// is in, never its row, which another key may take when the list changes.
+function credentialId(credential) {
+  return "fido:" + JSON.stringify([credential.store, credential.credential])
+}
+
+// Whether the list still has the registration with that credentialId().
+function hasCredential(credentials, id) {
+  for (var i = 0; credentials && i < credentials.length; i++) if (credentialId(credentials[i]) === id) return true
+  return false
 }
 
 // Which section an operation belongs to: "fido.register" -> "fido".
@@ -245,6 +263,9 @@ if (typeof module !== "undefined") {
     currentTab: currentTab,
     nextTab: nextTab,
     removeId: removeId,
+    cardFingerprint: cardFingerprint,
+    credentialId: credentialId,
+    hasCredential: hasCredential,
     shortcut: shortcut,
     hasSshKey: hasSshKey,
     handleName: handleName,

@@ -31,7 +31,7 @@ Section {
   readonly property bool needsImport: keyState === "missing" || keyState === "public"
   readonly property bool canTrust: keyState !== "" && keyState !== "missing" && !trusted
   readonly property bool canRemove: keyState === "public" || keyState === "ready"
-  readonly property bool asking: pending === "gpg"
+  readonly property bool asking: pending === Model.removeId("gpg", Model.cardFingerprint(card))
 
   signal importRequested()
   signal trustRequested()

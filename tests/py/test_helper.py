@@ -33,6 +33,7 @@ name:Ada:Lovelace:
 url:https\\x3a//keys.example/ada.asc:
 fpr:AAAABBBBCCCCDDDDEEEEFFFF0000111122223333:1E5A0912DCA511B6FF009497815B06463B9F3121::
 """
+CARD_FPR = "AAAABBBBCCCCDDDDEEEEFFFF0000111122223333"
 PUBLIC = """pub:u:255:22:B10712C404063D38:1767115511:::u:::scESC:::#:::23::0:
 fpr:::::::::PRIMARY0000000000000000000000000000000000:
 """
@@ -195,7 +196,7 @@ class SessionTest(unittest.TestCase):
         state = self.last("state")
         self.assertEqual(state["devices"][0]["name"], "Yubico YubiKey OTP+FIDO+CCID")
         self.assertTrue(state["devices"][0]["rk"])
-        self.assertEqual(state["credentials"], [{"handle": "HANDLEONE111", "label": "HANDLEONE1", "unused": False}])
+        self.assertEqual(state["credentials"], [{"store": str(self.authfile()), "credential": CRED1, "label": "HANDLEONE1", "unused": False}])
         self.assertEqual(state["target"]["kind"], "own")
         self.assertEqual(state["card"]["serial"], "20373235")
         self.assertEqual((state["keyState"], state["trusted"]), ("ready", True))
@@ -332,8 +333,8 @@ class SessionTest(unittest.TestCase):
         (self.pam / "sudo").write_text("auth sufficient pam_u2f.so cue authfile=/etc/fido2/fido2\n")
         self.run_op(self.session.refresh())
         self.assertEqual(self.last("state")["credentials"],
-                         [{"handle": "HANDLEONE111", "label": "HANDLEONE1", "unused": True}])
-        self.run_op(self.session.fido_remove(0))
+                         [{"store": str(self.authfile()), "credential": CRED1, "label": "HANDLEONE1", "unused": True}])
+        self.run_op(self.session.fido_remove(str(self.authfile()), CRED1))
         self.assertEqual(self.authfile().read_text(), "")
         self.assertEqual(self.runner.ran("pkexec"), [])
 
@@ -453,12 +454,49 @@ class SessionTest(unittest.TestCase):
         self.authfile().parent.mkdir(parents=True)
         self.authfile().write_text("ada:%s:%s\nbob:B,p,es256,+presence\n" % (CRED1, CRED2))
         self.registered()
-        self.run_op(self.session.fido_remove(0))
+        own = str(self.authfile())
+        self.run_op(self.session.fido_remove(own, CRED1))
         self.assertEqual(self.authfile().read_text(), "bob:B,p,es256,+presence\nada:%s\n" % CRED2)
-        self.run_op(self.session.fido_remove(0))
+        self.run_op(self.session.fido_remove(own, CRED2))
         self.assertEqual(self.authfile().read_text(), "bob:B,p,es256,+presence\n")
-        self.run_op(self.session.fido_remove(5))
+        self.run_op(self.session.fido_remove(own, CRED2))
         self.assertEqual(self.last("error")["code"], "generic")
+
+    def remove_shown(self, index):
+        """Removes row <index> of the last state, with the command the overlay sends."""
+        shown = self.last("state")["credentials"][index]
+        self.events.clear()
+        self.run_op(self.session.fido_remove(shown["store"], shown["credential"]))
+
+    def assert_nothing_removed(self):
+        self.assertEqual(self.last("error")["op"], "fido.remove")
+        self.assertFalse([e for e in self.events if e["type"] == "done"])
+        self.assertEqual(self.runner.ran("pkexec"), [])
+        # The overlay gets the lists as they are now.
+        self.assertEqual(self.events[-1]["type"], "state")
+
+    def test_remove_after_the_own_list_changed(self):
+        self.authfile().parent.mkdir(parents=True)
+        self.authfile().write_text("ada:%s:%s\n" % (CRED1, CRED2))
+        self.run_op(self.session.refresh())
+        # Reordered: still the one confirmed.
+        self.authfile().write_text("ada:%s:%s\n" % (CRED2, CRED1))
+        self.remove_shown(0)
+        self.assertEqual(self.authfile().read_text(), "ada:%s\n" % CRED2)
+        # Gone: the one that took its row stays.
+        self.authfile().write_text("ada:%s:%s\n" % (CRED1, CRED2))
+        self.run_op(self.session.refresh())
+        self.authfile().write_text("ada:%s\n" % CRED2)
+        self.remove_shown(0)
+        self.assert_nothing_removed()
+        self.assertEqual(self.authfile().read_text(), "ada:%s\n" % CRED2)
+
+    def test_remove_tells_resident_credentials_apart(self):
+        self.authfile().parent.mkdir(parents=True)
+        self.authfile().write_text("ada:*,one,es256,+presence:*,two,es256,+presence\n")
+        self.run_op(self.session.refresh())
+        self.remove_shown(1)
+        self.assertEqual(self.authfile().read_text(), "ada:*,one,es256,+presence\n")
 
     # -- FIDO2, root-owned authfile (package helper) --------------------
 
@@ -477,7 +515,7 @@ class SessionTest(unittest.TestCase):
         self.run_op(self.session.refresh())
         state = self.last("state")
         self.assertEqual(state["target"], {"kind": "shared", "path": str(shared)})
-        self.assertEqual([c["handle"] for c in state["credentials"]], ["HANDLEONE111", "HANDLETWO222"])
+        self.assertEqual([c["credential"] for c in state["credentials"]], [CRED1, CRED2])
         self.assertEqual(state["sharedCount"], 2)
 
     def test_shared_store_lists_old_own_keys_after_its_own(self):
@@ -485,9 +523,9 @@ class SessionTest(unittest.TestCase):
         self.authfile().parent.mkdir(parents=True)
         self.authfile().write_text("ada:OLDKEY444,p,es256,+presence\n")
         self.run_op(self.session.refresh())
-        self.assertEqual([(c["handle"], c["unused"]) for c in self.last("state")["credentials"]],
+        self.assertEqual([(c["credential"].split(",")[0], c["unused"]) for c in self.last("state")["credentials"]],
                          [("HANDLEONE111", False), ("HANDLETWO222", False), ("OLDKEY444", True)])
-        self.run_op(self.session.fido_remove(2))
+        self.run_op(self.session.fido_remove(str(self.authfile()), "OLDKEY444,p,es256,+presence"))
         self.assertEqual(self.authfile().read_text(), "")
         self.assertEqual(self.runner.ran("pkexec"), [])
 
@@ -512,11 +550,39 @@ class SessionTest(unittest.TestCase):
         self.assertFalse(self.authfile().exists())
 
     def test_shared_remove_sends_the_key_handle(self):
-        self.shared()
-        self.run_op(self.session.fido_remove(1))
+        shared = self.shared()
+        self.run_op(self.session.fido_remove(str(shared), CRED2))
         args, stdin, _, _ = self.runner.ran("pkexec")[0]
         self.assertEqual((args[2], stdin), ("remove-key", "HANDLETWO222\n"))
         self.assertEqual(self.last("done")["op"], "fido.remove")
+
+    def test_remove_after_the_shared_list_changed(self):
+        shared = self.shared()
+        self.authfile().parent.mkdir(parents=True)
+        self.authfile().write_text("ada:OLDKEY444,p,es256,+presence\n")
+        self.run_op(self.session.refresh())
+        # One key fewer there moves every row up, the own list's too.
+        shared.write_text("ada:%s\n" % CRED2)
+        self.remove_shown(0)
+        self.assert_nothing_removed()
+        self.assertEqual(self.authfile().read_text(), "ada:OLDKEY444,p,es256,+presence\n")
+
+    def test_remove_never_falls_over_to_the_other_list(self):
+        shared = self.shared()
+        self.authfile().parent.mkdir(parents=True)
+        self.authfile().write_text("ada:%s\n" % CRED1)
+        self.run_op(self.session.refresh())
+        # sudo reads the own list now: the shared one is no longer shown.
+        (self.pam / "sudo").write_text("auth sufficient pam_u2f.so cue\n")
+        self.remove_shown(0)
+        self.assert_nothing_removed()
+        self.assertEqual(self.authfile().read_text(), "ada:%s\n" % CRED1)
+        # And the own list's copy gone, the shared one stays.
+        self.run_op(self.session.refresh())
+        self.authfile().write_text("")
+        (self.pam / "sudo").write_text("auth sufficient pam_u2f.so cue authfile=%s\n" % shared)
+        self.remove_shown(0)
+        self.assert_nothing_removed()
 
     def test_shared_write_refused_or_failed(self):
         shared = self.shared()
@@ -526,7 +592,7 @@ class SessionTest(unittest.TestCase):
         self.assertEqual(self.last("error"), {"type": "error", "op": "fido.register",
                                               "code": "not-authorized", "detail": str(shared)})
         self.runner.answers[("pkexec", "/usr/bin/omarchy-security-key-authfile")] = helper.Result(1, "", "lock")
-        self.run_op(self.session.fido_remove(0))
+        self.run_op(self.session.fido_remove(str(shared), CRED1))
         self.assertEqual(self.last("error")["code"], "write-failed")
 
     # -- OpenPGP ---------------------------------------------------------
@@ -554,7 +620,7 @@ class SessionTest(unittest.TestCase):
         self.runner.answers[("gpg", "--list-secret-keys")] = helper.Result(
             0, "sec:u:255:22:B10712C404063D38::::::::::D2760001240100000006203732350000:\n"
                "ssb:u:255:18:815B06463B9F3121::::::::::#:\n")
-        self.run_op(self.session.gpg_remove())
+        self.run_op(self.session.gpg_remove(CARD_FPR))
         args = self.runner.ran("gpg", "--batch")[0][0]
         self.assertEqual(args, ["gpg", "--batch", "--yes", "--delete-secret-and-public-keys",
                                 "PRIMARY0000000000000000000000000000000000"])
@@ -565,15 +631,26 @@ class SessionTest(unittest.TestCase):
         for listing in ("sec:u:255:22:B10712C404063D38::::::::::+:\n", "sec:u:255\n"):
             self.events.clear()
             self.runner.answers[("gpg", "--list-secret-keys")] = helper.Result(0, listing)
-            self.run_op(self.session.gpg_remove())
+            self.run_op(self.session.gpg_remove(CARD_FPR))
             self.assertEqual(self.last("error")["code"], "secret-on-disk")
         self.assertEqual(self.runner.ran("gpg", "--batch"), [])
 
     def test_gpg_remove_without_secret_stubs_deletes_the_public_key(self):
         self.registered()
         self.runner.answers[("gpg", "--list-secret-keys")] = helper.Result(2, "")
-        self.run_op(self.session.gpg_remove())
+        self.run_op(self.session.gpg_remove(CARD_FPR))
         self.assertEqual(self.runner.ran("gpg", "--batch")[0][0][3], "--delete-keys")
+
+    def test_gpg_remove_refuses_another_card(self):
+        self.registered()
+        other = CARD.replace(CARD_FPR, "9" * 40)
+        for card in (other, "Reader:1050:0407:X:0:AID:piv-only:\n"):
+            self.events.clear()
+            self.session.card = helper.parse_card(card)
+            self.run_op(self.session.gpg_remove(CARD_FPR))
+            self.assertEqual(self.last("error")["op"], "gpg.remove")
+            self.assertEqual(self.events[-1]["type"], "state")
+            self.assertEqual(self.runner.ran("gpg", "--batch"), [])
 
     # -- SSH -------------------------------------------------------------
 
@@ -1050,7 +1127,9 @@ class SessionTest(unittest.TestCase):
     def test_invalid_input_is_ignored(self):
         self.session.handle_line("not json")
         self.session.handle_line("[1]")
-        self.session.handle_line('{"cmd":"fido.remove","index":"x"}')
+        self.session.handle_line('{"cmd":"gpg.remove"}')
+        self.session.handle_line('{"cmd":"fido.remove","index":0}')
+        self.session.handle_line('{"cmd":"fido.remove","store":"/x","credential":1}')
         self.assertIsNone(self.session.op)
 
 

@@ -24,7 +24,7 @@ Section {
   property bool pinHelper: false
   property bool busy: false
   property bool running: false
-  // The remove button waiting for confirmation (Model.removeId), or "".
+  // The remove button waiting for confirmation (Model.credentialId), or "".
   property string pending: ""
   property string statusText: ""
   property string statusTone: "info"
@@ -113,7 +113,7 @@ Section {
         enabled: !fido.busy
         iconText: "󰩺"
         text: index < 9 ? Model.shortcut(removeLabel, "Alt+" + (index + 1)) : removeLabel
-        readonly property bool asking: fido.pending === Model.removeId("fido", index)
+        readonly property bool asking: fido.pending === Model.credentialId(modelData)
         readonly property string removeLabel: asking ? fido.t("securityKey.fido.confirmRemove") : fido.t("securityKey.fido.remove")
         selected: asking
         foreground: asking ? fido.urgent : fido.foreground
