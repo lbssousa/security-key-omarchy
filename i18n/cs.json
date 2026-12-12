@@ -27,7 +27,7 @@
   "securityKey.fido.pam.noHelper": "sudo a polkit čtou klíče z %1 (vaše tam: %2). Chcete-li registrovat klíče zde, nainstalujte balíček security-key-omarchy.",
   "securityKey.fido.pam.otherFile": "sudo a polkit čtou klíče z %1 (vaše tam: %2) a toto okno do tohoto souboru klíče ukládat nemůže: musí je zaregistrovat správce.",
   "securityKey.fido.pam.mixed": "sudo a polkit čtou klíče z různých souborů, takže klíč zaregistrovaný zde by nefungoval pro oba: správce je musí nasměrovat na stejný soubor.",
-  "securityKey.fido.pam.missing": "sudo a polkit zatím o bezpečnostní klíč nežádají: správce to může zapnout příkazem omarchy-setup-security-fido2.",
+  "securityKey.fido.pam.missing": "sudo a polkit zatím o bezpečnostní klíč nežádají: správce to může zapnout příkazem %1.",
   "securityKey.fido.pinToggle": "Vyžadovat PIN spolu s dotykem",
   "securityKey.fido.pinOn": "sudo a polkit přijímají klíč jen s jeho PINem a dotykem.",
   "securityKey.fido.pinOff": "sudo a polkit přijímají klíč pouhým dotykem.",

@@ -27,7 +27,7 @@
   "securityKey.fido.pam.noHelper": "sudo و polkit کلیدها را از %1 می‌خوانند (کلیدهای شما در آنجا: %2). برای ثبت کلید از اینجا، بستهٔ security-key-omarchy را نصب کنید.",
   "securityKey.fido.pam.otherFile": "sudo و polkit کلیدها را از %1 می‌خوانند (کلیدهای شما در آنجا: %2) و این پنجره نمی‌تواند کلیدها را در آن فایل ذخیره کند: مدیر سیستم باید آن‌ها را ثبت کند.",
   "securityKey.fido.pam.mixed": "sudo و polkit کلیدها را از فایل‌های متفاوتی می‌خوانند، بنابراین کلید ثبت‌شده در اینجا برای هر دو کار نمی‌کند: مدیر سیستم باید هر دو را به یک فایل ارجاع دهد.",
-  "securityKey.fido.pam.missing": "sudo و polkit هنوز کلید امنیتی نمی‌خواهند: مدیر سیستم می‌تواند با omarchy-setup-security-fido2 آن را فعال کند.",
+  "securityKey.fido.pam.missing": "sudo و polkit هنوز کلید امنیتی نمی‌خواهند: مدیر سیستم می‌تواند با %1 آن را فعال کند.",
   "securityKey.fido.pinToggle": "درخواست PIN همراه با لمس",
   "securityKey.fido.pinOn": "sudo و polkit کلید را فقط با PIN و یک لمس می‌پذیرند.",
   "securityKey.fido.pinOff": "sudo و polkit کلید را تنها با یک لمس می‌پذیرند.",

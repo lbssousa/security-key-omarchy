@@ -27,7 +27,7 @@
   "securityKey.fido.pam.noHelper": "sudo और polkit %1 से कुंजियाँ पढ़ते हैं (वहाँ आपकी: %2)। यहाँ कुंजियाँ पंजीकृत करने के लिए security-key-omarchy पैकेज इंस्टॉल करें।",
   "securityKey.fido.pam.otherFile": "sudo और polkit %1 से कुंजियाँ पढ़ते हैं (वहाँ आपकी: %2), और यह ओवरले उस फ़ाइल में कुंजियाँ सहेज नहीं सकता: किसी व्यवस्थापक को उन्हें पंजीकृत करना होगा।",
   "securityKey.fido.pam.mixed": "sudo और polkit अलग-अलग फ़ाइलों से कुंजियाँ पढ़ते हैं, इसलिए यहाँ पंजीकृत कुंजी दोनों के लिए काम नहीं करेगी: किसी व्यवस्थापक को दोनों को एक ही फ़ाइल पर निर्देशित करना होगा।",
-  "securityKey.fido.pam.missing": "sudo और polkit अभी सुरक्षा कुंजी नहीं माँगते: व्यवस्थापक omarchy-setup-security-fido2 से इसे चालू कर सकता है।",
+  "securityKey.fido.pam.missing": "sudo और polkit अभी सुरक्षा कुंजी नहीं माँगते: व्यवस्थापक %1 से इसे चालू कर सकता है।",
   "securityKey.fido.pinToggle": "स्पर्श के साथ PIN भी माँगें",
   "securityKey.fido.pinOn": "sudo और polkit कुंजी को केवल PIN और एक स्पर्श के साथ स्वीकार करते हैं।",
   "securityKey.fido.pinOff": "sudo और polkit कुंजी को केवल एक स्पर्श से स्वीकार करते हैं।",

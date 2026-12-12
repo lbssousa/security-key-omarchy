@@ -27,7 +27,7 @@
   "securityKey.fido.pam.noHelper": "sudo og polkit lesa lykla úr %1 (þínir þar: %2). Settu upp pakkann security-key-omarchy til að skrá lykla hér.",
   "securityKey.fido.pam.otherFile": "sudo og polkit lesa lykla úr %1 (þínir þar: %2) og þessi gluggi getur ekki vistað lykla í þeirri skrá: kerfisstjóri þarf að skrá þá.",
   "securityKey.fido.pam.mixed": "sudo og polkit lesa lykla úr mismunandi skrám, svo lykill skráður hér myndi ekki virka fyrir bæði: kerfisstjóri þarf að beina þeim á sömu skrá.",
-  "securityKey.fido.pam.missing": "sudo og polkit biðja ekki enn um öryggislykil: kerfisstjóri getur kveikt á því með omarchy-setup-security-fido2.",
+  "securityKey.fido.pam.missing": "sudo og polkit biðja ekki enn um öryggislykil: kerfisstjóri getur kveikt á því með %1.",
   "securityKey.fido.pinToggle": "Biðja um PIN-númerið ásamt snertingu",
   "securityKey.fido.pinOn": "sudo og polkit taka lykilinn aðeins gildan með PIN-númeri og snertingu.",
   "securityKey.fido.pinOff": "sudo og polkit taka lykilinn gildan með snertingu einni.",

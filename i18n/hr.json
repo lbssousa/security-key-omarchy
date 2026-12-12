@@ -27,7 +27,7 @@
   "securityKey.fido.pam.noHelper": "sudo i polkit čitaju ključeve iz %1 (vaši tamo: %2). Za registraciju ključeva ovdje instalirajte paket security-key-omarchy.",
   "securityKey.fido.pam.otherFile": "sudo i polkit čitaju ključeve iz %1 (vaši tamo: %2), a ovaj prozor ne može spremati ključeve u tu datoteku: mora ih registrirati administrator.",
   "securityKey.fido.pam.mixed": "sudo i polkit čitaju ključeve iz različitih datoteka pa ključ registriran ovdje ne bi radio za oba: administrator ih mora usmjeriti na istu datoteku.",
-  "securityKey.fido.pam.missing": "sudo i polkit još ne traže sigurnosni ključ: administrator to može uključiti naredbom omarchy-setup-security-fido2.",
+  "securityKey.fido.pam.missing": "sudo i polkit još ne traže sigurnosni ključ: administrator to može uključiti naredbom %1.",
   "securityKey.fido.pinToggle": "Traži PIN uz dodir",
   "securityKey.fido.pinOn": "sudo i polkit prihvaćaju ključ samo uz PIN i dodir.",
   "securityKey.fido.pinOff": "sudo i polkit prihvaćaju ključ samo dodirom.",

@@ -31,6 +31,12 @@ var TARGET_NOTICES = {
   "mixed": "securityKey.fido.pam.mixed"
 }
 
+// Omarchy's FIDO2 setup, as the helper names it in a "no-pam" target:
+// omarchy-security-fido2 after Omarchy 4.6.1, omarchy-setup-security-fido2 until then.
+function fido2Setup(target) {
+  return (target && target.setup) || "omarchy-setup-security-fido2"
+}
+
 // sudo or polkit only take a key with its PIN, and the one plugged in has none.
 function needsPin(pinRequired, device) {
   return !!pinRequired && !!device && device.clientPin !== true
@@ -225,6 +231,7 @@ if (typeof module !== "undefined") {
     canRegister: canRegister,
     needsPin: needsPin,
     targetNoticeKey: targetNoticeKey,
+    fido2Setup: fido2Setup,
     pinModeKey: pinModeKey,
     canSetPin: canSetPin,
     hasActive: hasActive,

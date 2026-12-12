@@ -27,7 +27,7 @@
   "securityKey.fido.pam.noHelper": "sudo och polkit läser nycklar från %1 (dina där: %2). Installera paketet security-key-omarchy för att registrera nycklar här.",
   "securityKey.fido.pam.otherFile": "sudo och polkit läser nycklar från %1 (dina där: %2), och det här fönstret kan inte spara nycklar i den filen: en administratör måste registrera dem.",
   "securityKey.fido.pam.mixed": "sudo och polkit läser nycklar från olika filer, så en nyckel som registreras här skulle inte fungera för båda: en administratör måste peka dem mot samma fil.",
-  "securityKey.fido.pam.missing": "sudo och polkit frågar ännu inte efter en säkerhetsnyckel: en administratör kan slå på det med omarchy-setup-security-fido2.",
+  "securityKey.fido.pam.missing": "sudo och polkit frågar ännu inte efter en säkerhetsnyckel: en administratör kan slå på det med %1.",
   "securityKey.fido.pinToggle": "Be om PIN-koden tillsammans med beröringen",
   "securityKey.fido.pinOn": "sudo och polkit godtar bara nyckeln med dess PIN-kod och en beröring.",
   "securityKey.fido.pinOff": "sudo och polkit godtar nyckeln med enbart en beröring.",

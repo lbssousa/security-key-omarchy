@@ -27,7 +27,7 @@
   "securityKey.fido.pam.noHelper": "sudo und polkit lesen Schlüssel aus %1 (deine dort: %2). Um hier Schlüssel zu registrieren, installiere das Paket security-key-omarchy.",
   "securityKey.fido.pam.otherFile": "sudo und polkit lesen Schlüssel aus %1 (deine dort: %2), und dieses Fenster kann in dieser Datei keine Schlüssel speichern: Ein Administrator muss sie registrieren.",
   "securityKey.fido.pam.mixed": "sudo und polkit lesen Schlüssel aus verschiedenen Dateien, daher würde ein hier registrierter Schlüssel nicht für beide funktionieren: Ein Administrator muss beide auf dieselbe Datei verweisen.",
-  "securityKey.fido.pam.missing": "sudo und polkit fragen noch nicht nach einem Sicherheitsschlüssel: Ein Administrator kann das mit omarchy-setup-security-fido2 einschalten.",
+  "securityKey.fido.pam.missing": "sudo und polkit fragen noch nicht nach einem Sicherheitsschlüssel: Ein Administrator kann das mit %1 einschalten.",
   "securityKey.fido.pinToggle": "PIN zusätzlich zur Berührung verlangen",
   "securityKey.fido.pinOn": "sudo und polkit akzeptieren den Schlüssel nur mit PIN und Berührung.",
   "securityKey.fido.pinOff": "sudo und polkit akzeptieren den Schlüssel mit einer Berührung allein.",

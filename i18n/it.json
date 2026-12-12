@@ -27,7 +27,7 @@
   "securityKey.fido.pam.noHelper": "sudo e polkit leggono le chiavi da %1 (tue lì: %2). Per registrare chiavi qui, installa il pacchetto security-key-omarchy.",
   "securityKey.fido.pam.otherFile": "sudo e polkit leggono le chiavi da %1 (tue lì: %2), e questa finestra non può salvare chiavi in quel file: deve registrarle un amministratore.",
   "securityKey.fido.pam.mixed": "sudo e polkit leggono le chiavi da file diversi, quindi una chiave registrata qui non funzionerebbe per entrambi: un amministratore deve farli puntare allo stesso file.",
-  "securityKey.fido.pam.missing": "sudo e polkit non chiedono ancora una chiave di sicurezza: un amministratore può attivarlo con omarchy-setup-security-fido2.",
+  "securityKey.fido.pam.missing": "sudo e polkit non chiedono ancora una chiave di sicurezza: un amministratore può attivarlo con %1.",
   "securityKey.fido.pinToggle": "Chiedi il PIN insieme al tocco",
   "securityKey.fido.pinOn": "sudo e polkit accettano la chiave solo con il PIN e un tocco.",
   "securityKey.fido.pinOff": "sudo e polkit accettano la chiave con un solo tocco.",

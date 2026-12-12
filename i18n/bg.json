@@ -27,7 +27,7 @@
   "securityKey.fido.pam.noHelper": "sudo и polkit четат ключовете от %1 (вашите там: %2). За да регистрирате ключове оттук, инсталирайте пакета security-key-omarchy.",
   "securityKey.fido.pam.otherFile": "sudo и polkit четат ключовете от %1 (вашите там: %2), а този прозорец не може да записва ключове в този файл: администратор трябва да ги регистрира.",
   "securityKey.fido.pam.mixed": "sudo и polkit четат ключовете от различни файлове, така че регистриран тук ключ няма да работи и за двете: администратор трябва да ги насочи към един и същ файл.",
-  "securityKey.fido.pam.missing": "sudo и polkit още не искат ключ за сигурност: администратор може да го включи с omarchy-setup-security-fido2.",
+  "securityKey.fido.pam.missing": "sudo и polkit още не искат ключ за сигурност: администратор може да го включи с %1.",
   "securityKey.fido.pinToggle": "Искане на PIN заедно с докосването",
   "securityKey.fido.pinOn": "sudo и polkit приемат ключа само с PIN и докосване.",
   "securityKey.fido.pinOff": "sudo и polkit приемат ключа само с докосване.",

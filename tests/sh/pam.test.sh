@@ -11,7 +11,7 @@ assert_eq() { [[ $1 == "$2" ]] || fail "expected [$2], got [$1]"; }
 helper() { SECURITY_KEY_PAM_ROOT=$T fakeroot -- "$REPO/bin/omarchy-security-key-pam" "$1"; }
 pam() { echo "$T/etc/pam.d/$1"; }
 
-# What omarchy-setup-security-fido2 writes, below other modules.
+# What Omarchy's FIDO2 setup (omarchy-security-fido2) writes, below other modules.
 setup() {
   mkdir -p "$T/etc/pam.d"
   cat >"$(pam sudo)" <<'EOF'
@@ -104,6 +104,44 @@ test_a_bad_second_file_changes_neither() {
   assert_eq "$(find "$T/etc/pam.d" -name '*.new.*' -o -name '*.old.*' | wc -l)" 0
 }
 
+# A valid entry whose module is on a later line: both files stay, whichever one
+# has it, and nothing claims success.
+test_refuses_a_continued_entry() {
+  local service entry
+  for service in sudo polkit-1; do
+    for entry in $'auth sufficient \\\n  pam_u2f.so cue' \
+      $'auth \\\n sufficient \\  \n pam_u2f.so cue # key' \
+      $'auth sufficient pam_u2f.so \\\n  cue' \
+      $'-AUTH sufficient \\\n pam_u2f.so \\'; do
+      setup
+      printf '%s\n' "$entry" "auth include system-auth" >"$(pam "$service")"
+      cp "$(pam sudo)" "$T/sudo-before"
+      cp "$(pam polkit-1)" "$T/polkit-before"
+      out=$(helper pin-on 2>&1) && fail "accepted in $service: $entry"
+      [[ $out == *"/$service has a pam_u2f.so line"* ]] || fail "unexpected error: $out"
+      cmp -s "$T/sudo-before" "$(pam sudo)" || fail "sudo changed"
+      cmp -s "$T/polkit-before" "$(pam polkit-1)" || fail "polkit-1 changed"
+      [[ ! -e $(journal) ]] || fail "left the journal"
+    done
+  done
+}
+
+# Continued entries of other modules, and a backslash after a "#", which
+# Linux-PAM doesn't take as a continuation.
+test_other_continued_entries_stay() {
+  mkdir -p "$T/etc/pam.d"
+  printf '%s\n' 'auth required \' '  pam_env.so' '# a note \' 'auth sufficient pam_u2f.so cue # key \' 'auth include system-auth' >"$(pam sudo)"
+  helper pin-on >/dev/null || fail "pin-on failed"
+  assert_eq "$(cat "$(pam sudo)")" "$(printf '%s\n' 'auth required \' '  pam_env.so' '# a note \' 'auth sufficient pam_u2f.so cue pinverification=1 userpresence=1 # key \' 'auth include system-auth')"
+}
+
+test_reports_only_the_services_changed() {
+  setup
+  assert_eq "$(helper pin-on)" "Set for sudo and polkit: the key's PIN and a touch."
+  echo "auth include system-auth" >"$(pam sudo)"
+  assert_eq "$(helper pin-off)" "Set for polkit: a touch of the key alone."
+}
+
 # mv fails when it would replace polkit-1, after sudo's was replaced.
 test_a_failed_second_replace_puts_the_first_back() {
   setup
@@ -191,6 +229,39 @@ test_rollback_keeps_a_file_changed_since() {
   helper pin-on >/dev/null 2>&1 || fail "the next run failed"
   [[ $(tail -n1 "$(pam sudo)") == "# edited after" ]] || fail "lost the later edit"
   grep -q pinverification=1 "$(pam polkit-1)" || fail "polkit-1 not changed"
+}
+
+# cmp failing says nothing about who changed the file: the original stays in
+# the journal, nothing new is changed, and a later run can still roll back.
+test_rollback_keeps_the_journal_when_it_cannot_compare() {
+  setup
+  cp "$(pam sudo)" "$T/sudo-before"
+  # shellcheck disable=SC2016 # the stub's own code
+  stub mv '[[ ${!#} == */polkit-1 ]] && kill -KILL $PPID && exit 1'
+  PATH=$T/bin:$PATH helper pin-on >/dev/null 2>&1
+  rm "$T/bin/mv"
+  cp "$(pam sudo)" "$T/sudo-new"
+  # shellcheck disable=SC2016 # the stub's own code
+  stub cmp '[[ ${!#} == */etc/pam.d/sudo ]] && exit 2'
+  out=$(PATH=$T/bin:$PATH helper pin-off 2>&1) && fail "reported success"
+  [[ $out == *"Could not compare"*"can't be rolled back"* ]] || fail "unexpected error: $out"
+  cmp -s "$T/sudo-before" "$(journal)/sudo.old" || fail "lost the original"
+  cmp -s "$T/sudo-new" "$(pam sudo)" || fail "sudo changed"
+  rm "$T/bin/cmp"
+  helper pin-off >/dev/null 2>&1 || fail "the next run failed"
+  assert_eq "$(sed -n 3p "$(pam sudo)")" "auth      sufficient pam_u2f.so cue authfile=/etc/fido2/fido2 userpresence=1"
+  [[ ! -e $(journal) ]] || fail "left the journal"
+}
+
+test_rollback_keeps_the_journal_when_the_file_is_missing() {
+  setup
+  cp "$(pam sudo)" "$T/sudo-before"
+  # shellcheck disable=SC2016 # the stub's own code
+  stub mv '[[ ${!#} == */polkit-1 ]] && kill -KILL $PPID && exit 1'
+  PATH=$T/bin:$PATH helper pin-on >/dev/null 2>&1
+  rm "$(pam sudo)"
+  helper pin-on >/dev/null 2>&1 && fail "reported success"
+  cmp -s "$T/sudo-before" "$(journal)/sudo.old" || fail "lost the original"
 }
 
 test_success_leaves_no_copies() {

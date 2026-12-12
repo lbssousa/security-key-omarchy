@@ -27,7 +27,7 @@
   "securityKey.fido.pam.noHelper": "sudo dan polkit membaca kunci dari %1 (milik Anda di sana: %2). Untuk mendaftarkan kunci di sini, pasang paket security-key-omarchy.",
   "securityKey.fido.pam.otherFile": "sudo dan polkit membaca kunci dari %1 (milik Anda di sana: %2), dan jendela ini tidak dapat menyimpan kunci di berkas itu: administrator harus mendaftarkannya.",
   "securityKey.fido.pam.mixed": "sudo dan polkit membaca kunci dari berkas yang berbeda, sehingga kunci yang didaftarkan di sini tidak akan berfungsi untuk keduanya: administrator harus mengarahkan keduanya ke berkas yang sama.",
-  "securityKey.fido.pam.missing": "sudo dan polkit belum meminta kunci keamanan: administrator dapat mengaktifkannya dengan omarchy-setup-security-fido2.",
+  "securityKey.fido.pam.missing": "sudo dan polkit belum meminta kunci keamanan: administrator dapat mengaktifkannya dengan %1.",
   "securityKey.fido.pinToggle": "Minta PIN bersama sentuhan",
   "securityKey.fido.pinOn": "sudo dan polkit hanya menerima kunci dengan PIN dan sentuhan.",
   "securityKey.fido.pinOff": "sudo dan polkit menerima kunci hanya dengan sentuhan.",

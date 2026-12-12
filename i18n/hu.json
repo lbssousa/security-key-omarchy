@@ -27,7 +27,7 @@
   "securityKey.fido.pam.noHelper": "A sudo és a polkit a(z) %1 fájlból olvassa a kulcsokat (az önéi ott: %2). A kulcsok itteni regisztrálásához telepítse a(z) security-key-omarchy csomagot.",
   "securityKey.fido.pam.otherFile": "A sudo és a polkit a(z) %1 fájlból olvassa a kulcsokat (az önéi ott: %2), és ez az ablak nem tud kulcsokat menteni abba a fájlba: egy rendszergazdának kell regisztrálnia őket.",
   "securityKey.fido.pam.mixed": "A sudo és a polkit különböző fájlokból olvassa a kulcsokat, így az itt regisztrált kulcs nem működne mindkettőnél: egy rendszergazdának ugyanarra a fájlra kell irányítania őket.",
-  "securityKey.fido.pam.missing": "A sudo és a polkit még nem kér biztonsági kulcsot: egy rendszergazda bekapcsolhatja az omarchy-setup-security-fido2 paranccsal.",
+  "securityKey.fido.pam.missing": "A sudo és a polkit még nem kér biztonsági kulcsot: egy rendszergazda bekapcsolhatja az %1 paranccsal.",
   "securityKey.fido.pinToggle": "PIN kérése az érintés mellett",
   "securityKey.fido.pinOn": "A sudo és a polkit csak PIN-kóddal és érintéssel fogadja el a kulcsot.",
   "securityKey.fido.pinOff": "A sudo és a polkit egyetlen érintéssel elfogadja a kulcsot.",

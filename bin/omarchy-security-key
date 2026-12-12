@@ -14,4 +14,8 @@ fi
 echo "The security key plugin isn't enabled in the shell; enable it with:" >&2
 echo "  omarchy-shell shell rescanPlugins" >&2
 echo "  omarchy-shell shell enablePlugin lbssousa.security-key '{}'" >&2
-exec omarchy-launch-floating-terminal-with-presentation omarchy-setup-security-fido2
+# Omarchy's FIDO2 setup is omarchy-security-fido2 after 4.6.1,
+# omarchy-setup-security-fido2 until then.
+setup=omarchy-security-fido2
+command -v "$setup" >/dev/null || setup=omarchy-setup-security-fido2
+exec omarchy-launch-floating-terminal-with-presentation "$setup"

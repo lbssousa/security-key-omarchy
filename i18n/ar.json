@@ -27,7 +27,7 @@
   "securityKey.fido.pam.noHelper": "يقرأ sudo وpolkit المفاتيح من %1 (مفاتيحك هناك: %2). لتسجيل المفاتيح من هنا، ثبّت الحزمة security-key-omarchy.",
   "securityKey.fido.pam.otherFile": "يقرأ sudo وpolkit المفاتيح من %1 (مفاتيحك هناك: %2)، ولا يمكن لهذه النافذة حفظ المفاتيح في ذلك الملف: على المسؤول تسجيلها.",
   "securityKey.fido.pam.mixed": "يقرأ sudo وpolkit المفاتيح من ملفين مختلفين، لذا لن يعمل المفتاح المسجّل هنا مع كليهما: على المسؤول توجيههما إلى الملف نفسه.",
-  "securityKey.fido.pam.missing": "لا يطلب sudo وpolkit مفتاح أمان بعد: يمكن للمسؤول تفعيل ذلك عبر omarchy-setup-security-fido2.",
+  "securityKey.fido.pam.missing": "لا يطلب sudo وpolkit مفتاح أمان بعد: يمكن للمسؤول تفعيل ذلك عبر %1.",
   "securityKey.fido.pinToggle": "طلب رمز PIN مع اللمس",
   "securityKey.fido.pinOn": "لا يقبل sudo وpolkit المفتاح إلا برمز PIN ولمسة.",
   "securityKey.fido.pinOff": "يقبل sudo وpolkit المفتاح بلمسة وحدها.",

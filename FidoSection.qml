@@ -46,8 +46,10 @@ Section {
     var key = Model.targetNoticeKey(fido.target)
     if (key === "") return fido.needsPin ? fido.t("securityKey.fido.needsPin") : ""
     var text = fido.t(key)
-    return text.indexOf("%1") < 0 ? text
-      : text.arg(Model.ltr(fido.target.path)).arg(Commons.I18n.formatNumber(Math.max(0, fido.sharedCount)))
+    if (text.indexOf("%1") < 0) return text
+    // No key asked for yet: %1 is Omarchy's FIDO2 setup, by the name the helper found.
+    if (fido.target.kind === "no-pam") return text.arg(Model.ltr(Model.fido2Setup(fido.target)))
+    return text.arg(Model.ltr(fido.target.path)).arg(Commons.I18n.formatNumber(Math.max(0, fido.sharedCount)))
   }
 
   // Back to the register button once the PIN dialog closes.

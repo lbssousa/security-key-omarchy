@@ -27,7 +27,7 @@
   "securityKey.fido.pam.noHelper": "sudo na polkit husoma funguo kutoka %1 (zako huko: %2). Ili kusajili funguo hapa, sakinisha kifurushi cha security-key-omarchy.",
   "securityKey.fido.pam.otherFile": "sudo na polkit husoma funguo kutoka %1 (zako huko: %2), na dirisha hili haliwezi kuhifadhi funguo katika faili hilo: msimamizi lazima azisajili.",
   "securityKey.fido.pam.mixed": "sudo na polkit husoma funguo kutoka faili tofauti, kwa hivyo ufunguo uliosajiliwa hapa haungefanya kazi kwa zote mbili: msimamizi lazima azielekeze kwenye faili moja.",
-  "securityKey.fido.pam.missing": "sudo na polkit bado haziombi ufunguo wa usalama: msimamizi anaweza kuwasha hilo kwa omarchy-setup-security-fido2.",
+  "securityKey.fido.pam.missing": "sudo na polkit bado haziombi ufunguo wa usalama: msimamizi anaweza kuwasha hilo kwa %1.",
   "securityKey.fido.pinToggle": "Omba PIN pamoja na kuguswa",
   "securityKey.fido.pinOn": "sudo na polkit hukubali ufunguo kwa PIN na kuguswa tu.",
   "securityKey.fido.pinOff": "sudo na polkit hukubali ufunguo kwa kuguswa peke yake.",
