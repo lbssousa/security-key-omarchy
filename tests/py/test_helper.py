@@ -163,6 +163,10 @@ class SessionTest(unittest.TestCase):
         self.assertFalse(helper.pam_u2f("auth sufficient pam_u2f.so cue # pinverification=1\n")["pin"])
         self.assertTrue(helper.pam_u2f("auth sufficient pam_u2f.so pinverification=1 # key\n")["pin"])
         self.assertFalse(helper.pam_u2f("auth sufficient pam_unix.so # pam_u2f.so\n")["u2f"])
+        # A backslash at the end goes on in the next line, unless there is a "#".
+        self.assertEqual(helper.pam_u2f("auth sufficient \\\n  pam_u2f.so cue \\ \n authfile=/a pinverification=1\n"),
+                         {"u2f": True, "authfile": "/a", "pin": True})
+        self.assertFalse(helper.pam_u2f("auth sufficient pam_u2f.so # cue \\\npinverification=1\n")["pin"])
 
     def test_merge_skips_known_key_handles(self):
         self.assertEqual(helper.merge_credentials([CRED1], ["HANDLEONE111,other,es256,+presence", CRED2]),

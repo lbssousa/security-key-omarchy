@@ -310,12 +310,26 @@ def merge_credentials(existing, new):
     return merged
 
 
+def pam_entries(text):
+    """A PAM file's entries as Linux-PAM assembles them: each line only up to
+    its first "#", and one ending in a backslash (with no "#") joined to the
+    next."""
+    entry = ""
+    for line in text.split("\n"):
+        stripped = line.rstrip(" \t")
+        if "#" not in line and stripped.endswith("\\"):
+            entry += stripped[:-1] + " "
+            continue
+        yield (entry + line.split("#", 1)[0]).strip()
+        entry = ""
+    if entry:
+        yield entry.strip()
+
+
 def pam_u2f(text):
     """Whether a PAM file uses pam_u2f, the authfile it fixes ("" = pam_u2f's
     per-user default), and whether it demands the key's PIN."""
-    for line in text.splitlines():
-        # Linux-PAM reads a line only up to its first "#", wherever it is.
-        line = line.split("#", 1)[0].strip()
+    for line in pam_entries(text):
         if "pam_u2f.so" not in line:
             continue
         authfile = ""

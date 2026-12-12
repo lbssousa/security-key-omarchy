@@ -42,23 +42,40 @@ die() {
 # keep their order, without pinverification= and userpresence=, which come
 # last. Linux-PAM ends a line's active part at its first "#", wherever it is
 # (libpam_internal/pam_line.c), so only that part is read and changed, and a
-# trailing comment stays after the options. Exits 3 when the file has no such
-# line, 4 on one it can't safely change (a bracketed control, a continued
-# line).
+# trailing comment stays after the options. A line ending in a backslash, with
+# no "#" in it, goes on in the next one, so lines are joined into whole entries
+# before looking for the module. Exits 3 when the file has no such entry, 4 on
+# one it can't safely change (a bracketed control, an entry over several lines).
 rewrite() {
   awk -v pin="$1" '
     function u2f(line,   f) {
       split(line, f, /[[:space:]]+/)
       if (f[1] == "") { f[1] = f[2]; f[2] = f[3]; f[3] = f[4] }
-      return f[1] ~ /^-?auth$/ && line ~ /(^|[[:space:]\/])pam_u2f\.so([[:space:]]|$)/
+      return tolower(f[1]) ~ /^-?auth$/ && line ~ /(^|[[:space:]\/])pam_u2f\.so([[:space:]]|$)/
+    }
+    # An entry over several lines is only ever kept as it is, or refused.
+    function end_entry() {
+      if (u2f(entry)) bad = 1
+      entry = ""
+      open = 0
     }
     {
+      if (open || $0 ~ /^[^#]*\\[[:space:]]*$/) {
+        print
+        part = $0
+        sub(/#.*/, "", part)
+        open = ($0 ~ /^[^#]*\\[[:space:]]*$/)
+        if (open) sub(/\\[[:space:]]*$/, " ", part)
+        entry = entry part
+        if (!open) end_entry()
+        next
+      }
       active = $0
       comment = ""
       c = index($0, "#")
       if (c) { active = substr($0, 1, c - 1); comment = substr($0, c) }
       if (!u2f(active)) { print; next }
-      if (active ~ /\[/ || $0 ~ /\\[[:space:]]*$/) { bad = 1; print; next }
+      if (active ~ /\[/) { bad = 1; print; next }
       found = 1
       match(active, /^.*pam_u2f\.so/)
       head = substr(active, 1, RLENGTH)
@@ -72,7 +89,7 @@ rewrite() {
       out = out " userpresence=1"
       print (comment == "" ? out : out " " comment)
     }
-    END { if (bad) exit 4; if (!found) exit 3 }
+    END { if (open) end_entry(); if (bad) exit 4; if (!found) exit 3 }
   '
 }
 
@@ -93,8 +110,10 @@ rewrite() {
 # A journal without "committed", left by a failure or found at the start of a
 # run, is rolled back: every file still identical to its .new goes back to its
 # .old; one that differs was changed by someone else since, and stays theirs.
-# Only once every file is back is the journal removed; if one can't be, the
-# journal stays for the next run, and this one fails.
+# One that can't be compared (missing, unreadable) is neither: nothing says it
+# was changed on purpose. Only once every file is settled is the journal
+# removed; if one can't be, the journal stays for the next run, and this one
+# fails.
 journal=$root/var/lib/omarchy-security-key-pam/journal
 
 # The staged file beside <file> named in the journal, if it is one of ours.
@@ -107,7 +126,7 @@ staged_path() {
 }
 
 recover() {
-  local service file path tmp ok=1
+  local service file path tmp status ok=1
   if [[ -e $journal/committed ]]; then
     rm -rf -- "$journal"
     return 0
@@ -119,7 +138,16 @@ recover() {
       rm -f -- "$path"
     fi
     [[ -f $journal/$service.old && -f $journal/$service.new ]] || continue
-    cmp -s -- "$journal/$service.new" "$file" || continue
+    # cmp: 0 the same, 1 different, anything else it couldn't tell.
+    status=0
+    cmp -s -- "$journal/$service.new" "$file" || status=$?
+    if (( status == 1 )); then
+      continue
+    elif (( status != 0 )); then
+      echo "Could not compare $file; $journal keeps its original." >&2
+      ok=0
+      continue
+    fi
     if tmp=$(mktemp "$file.new.XXXXXX") &&
       cp -p -- "$journal/$service.old" "$tmp" && mv -Tf -- "$tmp" "$file"; then
       echo "Put $file back as it was." >&2
@@ -140,7 +168,7 @@ on_exit() {
 }
 
 do_pin() {
-  local mode=$1 service file tmp status found=0 changed=()
+  local mode=$1 service file tmp status names found=() changed=()
 
   mkdir -p -- "$(dirname "$journal")"
   if [[ -d $journal ]]; then
@@ -165,7 +193,7 @@ do_pin() {
       4) die "$file has a pam_u2f.so line this helper can't change safely." ;;
       *) die "Could not rewrite $file." ;;
     esac
-    found=$((found + 1))
+    found+=("${service%-1}")
     # Unchanged files stay as they are.
     if cmp -s -- "$tmp" "$journal/$service.old"; then
       rm -f -- "$tmp" "$journal/$service.tmp"
@@ -178,7 +206,7 @@ do_pin() {
     cp -p -- "$tmp" "$journal/$service.new" || die "Could not record the new $file."
     changed+=("$service")
   done
-  (( found > 0 )) || die "Neither sudo nor polkit uses pam_u2f.so in $pamdir."
+  (( ${#found[@]} > 0 )) || die "Neither sudo nor polkit uses pam_u2f.so in $pamdir."
   sync -- "$journal"/* "$journal" 2>/dev/null || true
 
   for service in "${changed[@]}"; do
@@ -191,10 +219,13 @@ do_pin() {
   : >"$journal/committed"
   rm -rf -- "$journal"
 
+  # Only the services that use pam_u2f.so.
+  names=${found[0]}
+  (( ${#found[@]} == 1 )) || names="${found[0]} and ${found[1]}"
   if [[ $mode == on ]]; then
-    echo "sudo and polkit now ask for the key's PIN and a touch."
+    echo "Set for $names: the key's PIN and a touch."
   else
-    echo "sudo and polkit now ask for a touch of the key alone."
+    echo "Set for $names: a touch of the key alone."
   fi
 }
 
