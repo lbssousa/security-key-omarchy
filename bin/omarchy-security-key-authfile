@@ -6,7 +6,7 @@
 #
 # Usage (through pkexec, as the overlay runs it):
 #   pamu2fcfg -u "$USER" | pkexec omarchy-security-key-authfile add
-#   echo <key handle> | pkexec omarchy-security-key-authfile remove-key
+#   echo <credential> | pkexec omarchy-security-key-authfile remove-key
 #
 # Omarchy's FIDO2 setup keeps its registrations in /etc/fido2/fido2, with one
 # line per user ("user:credential[:credential...]"), and writes it only once.
@@ -30,6 +30,10 @@ root=${SECURITY_KEY_AUTHFILE_ROOT:-}
 authfile=$root/etc/fido2/fido2
 authdir=$(dirname "$authfile")
 lockfile=$root/run/lock/omarchy-security-key-authfile.lock
+
+# Exit status when the credential to remove isn't there exactly once (key-helper
+# tells it from a failed write).
+STALE=3
 
 die() {
   echo "$*" >&2
@@ -100,23 +104,45 @@ do_add() {
   echo "FIDO2 key registered for $user."
 }
 
-# Drops the one credential whose key handle (its first field) comes on stdin;
-# the line goes with its last credential.
+# Drops the one credential that comes whole on stdin, exactly as the authfile
+# has it ("<key handle>,<public key>,<type>,<options>"); a line goes with its
+# last credential. The caller confirmed it before authenticating, so it is
+# looked up again here, under the lock. A key handle alone isn't enough: the
+# record may have changed since, and records can share one (resident ones all
+# have "*"). With no match, or more than one, nothing is written and the exit
+# status is $STALE.
 do_remove_key() {
-  local user=$1 handle existing cred kept=()
-  handle=$(head -c 4096)
-  handle=${handle%$'\n'}
-  [[ $handle =~ ^[A-Za-z0-9+/=_-]+$ ]] || die "Expected one key handle."
+  local user=$1 credential existing line cred matches=0 creds kept lines=()
+  credential=$(head -c 65536)
+  credential=${credential%$'\n'}
+  [[ -n $credential && $credential != *:* && ! $credential =~ [[:cntrl:]] ]] || die "Expected one credential."
   existing=$(current "$user")
-  [[ -n $existing ]] || die "No FIDO2 keys registered for $user."
-  IFS=':' read -r -a creds <<<"${existing#"$user:"}"
-  for cred in "${creds[@]}"; do
-    [[ -n $cred && ${cred%%,*} != "$handle" ]] && kept+=("$cred")
-  done
-  (( ${#kept[@]} < ${#creds[@]} )) || die "No such key registered for $user."
+  # Nothing but the match goes, even if the user has more than one line.
+  while IFS= read -r line; do
+    [[ $line == "$user:"?* ]] || continue
+    kept=()
+    IFS=':' read -r -a creds <<<"${line#"$user:"}"
+    for cred in "${creds[@]}"; do
+      if [[ $cred == "$credential" ]]; then
+        matches=$((matches + 1))
+      elif [[ -n $cred ]]; then
+        kept+=("$cred")
+      fi
+    done
+    if (( ${#kept[@]} > 0 )); then
+      lines+=("$user:$(IFS=':'; printf '%s' "${kept[*]}")")
+    fi
+  done <<<"$existing"
+  if (( matches == 0 )); then
+    echo "That key is no longer registered for $user as confirmed; nothing was removed." >&2
+    exit "$STALE"
+  elif (( matches > 1 )); then
+    echo "That key is registered $matches times for $user; nothing was removed." >&2
+    exit "$STALE"
+  fi
   {
     others "$user"
-    (( ${#kept[@]} == 0 )) || (IFS=':'; printf '%s\n' "$user:${kept[*]}")
+    (( ${#lines[@]} == 0 )) || printf '%s\n' "${lines[@]}"
   } | write_authfile
   echo "FIDO2 key removed for $user."
 }

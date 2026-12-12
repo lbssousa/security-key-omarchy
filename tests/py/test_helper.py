@@ -549,12 +549,23 @@ class SessionTest(unittest.TestCase):
         self.assertEqual(self.last("done")["op"], "fido.register")
         self.assertFalse(self.authfile().exists())
 
-    def test_shared_remove_sends_the_key_handle(self):
+    def test_shared_remove_sends_the_whole_credential(self):
         shared = self.shared()
         self.run_op(self.session.fido_remove(str(shared), CRED2))
         args, stdin, _, _ = self.runner.ran("pkexec")[0]
-        self.assertEqual((args[2], stdin), ("remove-key", "HANDLETWO222\n"))
+        self.assertEqual((args[2], stdin), ("remove-key", CRED2 + "\n"))
         self.assertEqual(self.last("done")["op"], "fido.remove")
+
+    def test_shared_remove_refused_by_the_helper_shows_the_lists(self):
+        # Changed while polkit was asking: only the helper saw it.
+        shared = self.shared()
+        self.runner.answers[("pkexec", "/usr/bin/omarchy-security-key-authfile")] = helper.Result(
+            helper.SHARED_STALE, "", "nothing was removed")
+        self.run_op(self.session.fido_remove(str(shared), CRED1))
+        self.assertEqual(self.last("error"), {"type": "error", "op": "fido.remove",
+                                              "code": "generic", "detail": "nothing was removed"})
+        self.assertFalse([e for e in self.events if e["type"] == "done"])
+        self.assertEqual(self.events[-1]["type"], "state")
 
     def test_remove_after_the_shared_list_changed(self):
         shared = self.shared()

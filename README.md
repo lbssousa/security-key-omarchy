@@ -95,8 +95,8 @@ switch does ([below](#the-pin)).
 Omarchy's own FIDO2 setup pins sudo and polkit to
 `/etc/fido2/fido2`, which belongs to root. That script writes one registration,
 but the file can hold several: the overlay runs `pkexec
-omarchy-security-key-authfile add` (or `remove-key`, with the key's handle) and
-the polkit agent asks you to authenticate. The helper only ever touches
+omarchy-security-key-authfile add` (or `remove-key`, with the whole registration
+to remove) and the polkit agent asks you to authenticate. The helper only ever touches
 `/etc/fido2/fido2`, and in it your own line, the one of the user pkexec names.
 A plugin from the marketplace can't install that helper.
 

@@ -74,19 +74,83 @@ test_remove_key_drops_one_credential_then_the_line() {
   echo "$me:KH1,PK1,es256,+presence" | helper add >/dev/null
   echo "$me:KH2,PK2,es256,+presence" | helper add >/dev/null
   echo "root:KH1,PK9,es256,+presence" | helper_as root add >/dev/null
-  echo KH1 | helper remove-key >/dev/null || fail "remove-key failed"
+  echo KH1,PK1,es256,+presence | helper remove-key >/dev/null || fail "remove-key failed"
   assert_contains "$(authfile)" "$me:KH2,PK2,es256,+presence"
   assert_not_contains "$(authfile)" "$me:KH1"
   assert_contains "$(authfile)" "root:KH1,PK9,es256,+presence"
-  echo KH2 | helper remove-key >/dev/null || fail "second remove-key failed"
+  echo KH2,PK2,es256,+presence | helper remove-key >/dev/null || fail "second remove-key failed"
   assert_eq "$(cat "$(authfile)")" "root:KH1,PK9,es256,+presence"
 }
 
 test_remove_key_rejects_unknown_and_junk() {
   echo "$me:KH1,PK1,es256,+presence" | helper add >/dev/null
-  echo KHX | helper remove-key 2>/dev/null && fail "removed an unknown key"
-  echo 'KH1;x' | helper remove-key 2>/dev/null && fail "accepted junk"
+  refuse_stale KHX,PK1,es256,+presence
+  echo | helper remove-key 2>/dev/null && fail "accepted nothing"
+  echo KH1,PK1,es256,+presence:KH2 | helper remove-key 2>/dev/null && fail "accepted two credentials"
+  printf '%s\n%s\n' KH1,PK1,es256,+presence x | helper remove-key 2>/dev/null && fail "accepted two lines"
   assert_eq "$(cat "$(authfile)")" "$me:KH1,PK1,es256,+presence"
+}
+
+# refuse_stale <credential>: refused with its own status, and nothing changes.
+refuse_stale() {
+  local before status=0
+  before=$(cat "$(authfile)")
+  echo "$1" | helper remove-key >/dev/null 2>&1 || status=$?
+  assert_eq "$status" 3
+  assert_eq "$(cat "$(authfile)")" "$before"
+}
+
+test_remove_key_refuses_a_changed_record() {
+  mkdir -p "$T/etc/fido2"
+  echo "$me:KH1,PK1,es256,+presence+pin" >"$(authfile)"
+  refuse_stale KH1,PK1,es256,+presence
+  refuse_stale KH1
+  # Compared as text, never as a pattern.
+  refuse_stale '*'
+  refuse_stale 'KH1,*'
+}
+
+test_remove_key_tells_records_with_one_handle_apart() {
+  mkdir -p "$T/etc/fido2"
+  echo "$me:*,PK1,es256,+presence:*,PK2,es256,+presence" >"$(authfile)"
+  echo '*,PK2,es256,+presence' | helper remove-key >/dev/null || fail "remove-key failed"
+  assert_eq "$(cat "$(authfile)")" "$me:*,PK1,es256,+presence"
+}
+
+test_remove_key_refuses_an_ambiguous_match() {
+  mkdir -p "$T/etc/fido2"
+  echo "$me:KH1,PK1,es256,+presence:KH1,PK1,es256,+presence" >"$(authfile)"
+  refuse_stale KH1,PK1,es256,+presence
+  printf '%s\n' "$me:KH1,PK1,es256,+presence" "$me:KH1,PK1,es256,+presence" >"$(authfile)"
+  refuse_stale KH1,PK1,es256,+presence
+}
+
+test_remove_key_keeps_the_users_other_lines() {
+  mkdir -p "$T/etc/fido2"
+  printf '%s\n' "$me:KH1,PK1,es256,+presence:KH2,PK2,es256,+presence" "$me:KH3,PK3,es256,+presence" >"$(authfile)"
+  echo KH1,PK1,es256,+presence | helper remove-key >/dev/null || fail "remove-key failed"
+  assert_eq "$(cat "$(authfile)")" "$me:KH2,PK2,es256,+presence"$'\n'"$me:KH3,PK3,es256,+presence"
+  echo KH3,PK3,es256,+presence | helper remove-key >/dev/null || fail "second remove-key failed"
+  assert_eq "$(cat "$(authfile)")" "$me:KH2,PK2,es256,+presence"
+}
+
+# The file changes while the helper waits for the lock: what counts is what it
+# holds once the lock is taken.
+test_remove_key_reads_the_file_under_the_lock() {
+  local status=0 pid
+  mkdir -p "$T/etc/fido2" "$T/run/lock"
+  echo "$me:KH1,PK1,es256,+presence" >"$(authfile)"
+  exec 8>"$T/run/lock/omarchy-security-key-authfile.lock"
+  flock 8
+  (echo KH1,PK1,es256,+presence | helper remove-key >/dev/null 2>&1) 8>&- &
+  pid=$!
+  sleep 1
+  kill -0 "$pid" 2>/dev/null || fail "didn't wait for the lock"
+  echo "$me:KH1,PK9,es256,+presence" >"$(authfile)"
+  exec 8>&-
+  wait "$pid" || status=$?
+  assert_eq "$status" 3
+  assert_eq "$(cat "$(authfile)")" "$me:KH1,PK9,es256,+presence"
 }
 
 test_needs_root() {
