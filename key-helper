@@ -117,6 +117,8 @@ ASKPASS_ENV = "SECURITY_KEY_ASKPASS_SOCKET"
 # pkexec's exit codes for a dismissed or refused authentication.
 SHARED_HELPER = "omarchy-security-key-authfile"
 SHARED_AUTHFILE = "/etc/fido2/fido2"
+# Its exit status when the credential to remove isn't there exactly once.
+SHARED_STALE = 3
 # The package's helper that sets pinverification= on sudo's and polkit's
 # pam_u2f.so lines.
 PAM_HELPER = "omarchy-security-key-pam"
@@ -1271,8 +1273,9 @@ class Session:
         if store != self.paths.authfile and target["kind"] == "shared" and store == target["path"]:
             if credential not in self.shared_credentials(target):
                 await self.fido_remove_stale(op)
-            # The helper reads the file again, and refuses a handle it doesn't find.
-            elif await self.write_shared(op, store, "remove-key", credential.split(",", 1)[0]):
+            # The file may change while polkit asks: the helper looks for the
+            # whole credential again, under its lock, and removes that or nothing.
+            elif await self.write_shared(op, store, "remove-key", credential):
                 self.emit({"type": "done", "op": op})
                 await self.emit_state()
             return
@@ -1286,8 +1289,8 @@ class Session:
         self.emit({"type": "done", "op": op})
         await self.emit_state()
 
-    async def fido_remove_stale(self, op):
-        self.fail(op, "generic", "the registered keys changed; nothing was removed")
+    async def fido_remove_stale(self, op, detail="the registered keys changed; nothing was removed"):
+        self.fail(op, "generic", detail)
         # Show the lists as they are now, to choose again.
         await self.emit_state()
 
@@ -1326,6 +1329,9 @@ class Session:
         if result.code == 0:
             return True
         log("%s %s failed:" % (SHARED_HELPER, action), last_line(result.err))
+        if action == "remove-key" and result.code == SHARED_STALE:
+            await self.fido_remove_stale(op, last_line(result.err))
+            return False
         refused = result.err == "timeout" or result.code in PKEXEC_REFUSED
         self.fail(op, "not-authorized" if refused else "write-failed", store)
         return False

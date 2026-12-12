@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.8.7 (2026-12-12)
+
+- Removing a key from `/etc/fido2/fido2` removes exactly the registration
+  confirmed, all the way to the root helper. `omarchy-security-key-authfile
+  remove-key` got only the key handle and dropped every entry of yours with
+  it, even one changed while polkit was asking, or another one sharing the
+  handle. It now takes the whole registration and looks for it again under its
+  lock; if it isn't there exactly once, nothing is removed and the overlay
+  shows the current lists. Found in the Omarchy plugin marketplace's review.
+- It also keeps your other lines when that file has more than one for you. Only
+  the first was read, and the rest were lost with the removal.
+
 ## 0.8.6 (2026-12-12)
 
 - Removing a registered FIDO2 key removes the one confirmed, or nothing. The
