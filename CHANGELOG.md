@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.8.6 (2026-12-12)
+
+- Removing a registered FIDO2 key removes the one confirmed, or nothing. The
+  button sent a row number, counted again over the shared and personal lists
+  as they were by then, so a list changed in between could lose another key.
+  Confirming and removing now go by the credential itself and the file it is
+  in. When that file no longer has it, the removal is refused and the overlay
+  shows the current lists. Found in the Omarchy plugin marketplace's review.
+- Removing the card's OpenPGP key from the keyring is bound to the fingerprint
+  confirmed in the same way. With another card in by then, nothing is removed.
+
 ## 0.8.5 (2026-12-10)
 
 - Ready for Omarchy's next release, which renames its FIDO2 setup from

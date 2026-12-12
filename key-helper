@@ -22,14 +22,19 @@ administrator).
 Commands:
   {"cmd":"refresh"}
   {"cmd":"fido.register","pin":"…"}
-  {"cmd":"fido.remove","index":0}
+  {"cmd":"fido.remove","store":"…","credential":"…"}
+                                       (one of the state's "credentials"; refused when
+                                          that file no longer has exactly that one)
   {"cmd":"fido.pin","require":true|false}
                                        (sudo and polkit ask for the PIN and a
                                           touch, or for a touch alone)
   {"cmd":"gpg.import"}                 (also updates a key gpg has: new expiry, subkeys)
   {"cmd":"gpg.trust"}
-  {"cmd":"gpg.remove"}                 (the card's key out of the keyring: public
-                                          key and the stubs pointing at the card)
+  {"cmd":"gpg.remove","fingerprint":"…"}
+                                       (the card's key out of the keyring: public
+                                          key and the stubs pointing at the card;
+                                          refused unless the card's first
+                                          fingerprint is still that one)
   {"cmd":"ssh.import","pin":"…"}
   {"cmd":"ssh.create","pin":"…","options":{"algorithm":"ed25519-sk"|"ecdsa-sk",
      "application","user","verify","touch","comment","replace"}}
@@ -50,7 +55,7 @@ Commands:
 
 Events:
   {"type":"state","devices":[{"path","name","rk","clientPin"}],
-   "credentials":[{"handle","label","unused"}],
+   "credentials":[{"store","credential","label","unused"}],  ("store" = the file it is in)
    "target":{"kind":"own"|"shared"|"no-pam"|"no-helper"|"other-file"|"mixed","path"},
    "pinRequired",
    "pinMode":""|"on"|"off"|"mixed",  ("" = neither uses pam_u2f; "mixed" = only one asks for the PIN)
@@ -840,16 +845,16 @@ class Session:
             self.start("refresh", self.refresh())
         elif name == "fido.register":
             self.start(name, self.fido_register(pin))
-        elif name == "fido.remove" and isinstance(command.get("index"), int):
-            self.start(name, self.fido_remove(command["index"]))
+        elif name == "fido.remove" and isinstance(command.get("store"), str) and isinstance(command.get("credential"), str):
+            self.start(name, self.fido_remove(command["store"], command["credential"]))
         elif name == "fido.pin" and isinstance(command.get("require"), bool):
             self.start(name, self.fido_pin(command["require"]))
         elif name == "gpg.import":
             self.start(name, self.gpg_import())
         elif name == "gpg.trust":
             self.start(name, self.gpg_trust())
-        elif name == "gpg.remove":
-            self.start(name, self.gpg_remove())
+        elif name == "gpg.remove" and isinstance(command.get("fingerprint"), str):
+            self.start(name, self.gpg_remove(command["fingerprint"]))
         elif name == "ssh.import":
             self.start(name, self.ssh_import(pin))
         elif name == "ssh.remove" and isinstance(command.get("name"), str):
@@ -1168,12 +1173,12 @@ class Session:
         target = self.fido_target(pam)
         own_unused = os.path.normpath(self.paths.authfile) not in self.pam_paths(pam)
 
-        def entry(credential, unused):
-            return {"handle": credential.split(",", 1)[0], "label": credential_label(credential), "unused": unused}
+        # "store" and "credential" are what fido_remove() takes back.
+        def entry(store, credential, unused):
+            return {"store": store, "credential": credential, "label": credential_label(credential), "unused": unused}
 
-        # The order fido_remove() counts in.
-        credentials = [entry(c, False) for c in self.shared_credentials(target)]
-        credentials += [entry(c, own_unused) for c in self.read_credentials()[0]]
+        credentials = [entry(target["path"], c, False) for c in self.shared_credentials(target)]
+        credentials += [entry(self.paths.authfile, c, own_unused) for c in self.read_credentials()[0]]
         self.emit({
             "type": "state",
             "devices": self.devices,
@@ -1256,25 +1261,34 @@ class Session:
                 return True
         return False
 
-    async def fido_remove(self, index):
+    async def fido_remove(self, store, credential):
+        """Removes the registration the user confirmed: exactly <credential>, from
+        the file <store>. The lists may have changed since they were shown, so
+        when it isn't there any more nothing is removed. The whole credential
+        is compared: resident ones all have "*" for a key handle."""
         op = "fido.remove"
         target = self.fido_target()
-        shared = self.shared_credentials(target)
-        if 0 <= index < len(shared):
-            if await self.write_shared(op, target["path"], "remove-key", shared[index].split(",", 1)[0]):
+        if store != self.paths.authfile and target["kind"] == "shared" and store == target["path"]:
+            if credential not in self.shared_credentials(target):
+                await self.fido_remove_stale(op)
+            # The helper reads the file again, and refuses a handle it doesn't find.
+            elif await self.write_shared(op, store, "remove-key", credential.split(",", 1)[0]):
                 self.emit({"type": "done", "op": op})
                 await self.emit_state()
             return
         mine, others = self.read_credentials()
-        index -= len(shared)
-        if not 0 <= index < len(mine):
-            self.fail(op, "generic", "no such key")
+        if store != self.paths.authfile or credential not in mine:
+            await self.fido_remove_stale(op)
             return
-        del mine[index]
-        if not self.write_credentials(mine, others):
+        if not self.write_credentials([c for c in mine if c != credential], others):
             self.fail(op, "write-failed", self.paths.authfile)
             return
         self.emit({"type": "done", "op": op})
+        await self.emit_state()
+
+    async def fido_remove_stale(self, op):
+        self.fail(op, "generic", "the registered keys changed; nothing was removed")
+        # Show the lists as they are now, to choose again.
         await self.emit_state()
 
     async def fido_pin(self, require):
@@ -1386,10 +1400,16 @@ class Session:
         self.emit({"type": "done", "op": op})
         await self.emit_state()
 
-    async def gpg_remove(self):
+    async def gpg_remove(self, fingerprint):
         """Takes the card's key out of the keyring. Only ever stubs: a secret
-        part kept on disk would be lost for good, so then nothing is removed."""
+        part kept on disk would be lost for good, so then nothing is removed.
+        Nor is it when the card is no longer the one confirmed, by its first
+        <fingerprint>."""
         op = "gpg.remove"
+        if not self.card or self.card["fingerprints"][:1] != [fingerprint]:
+            self.fail(op, "generic", "the card changed; nothing was removed")
+            await self.emit_state()
+            return
         await self.key_state()
         if not self.primary:
             self.fail(op, "remove-failed", "not in the keyring")

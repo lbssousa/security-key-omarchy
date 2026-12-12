@@ -85,9 +85,23 @@ test("Alt+N counts the removable items of the tab shown", () => {
   assert.equal(Model.removable("gpg", creds, ssh, 0), null)
   assert.equal(Model.removable("fido", creds, ssh, -1), null)
   assert.equal(Model.removeId("ssh", "id_x"), "ssh:id_x")
-  assert.equal(Model.removeId("gpg"), "gpg")
+  assert.equal(Model.removeId("gpg", Model.cardFingerprint({ fingerprints: ["AAAA", "BBBB"] })), "gpg:AAAA")
+  assert.equal(Model.cardFingerprint({ fingerprints: [] }), "")
+  assert.equal(Model.cardFingerprint(null), "")
   assert.equal(Model.errorKey("secret-on-disk"), "securityKey.gpg.secretOnDisk")
   assert.equal(Model.errorKey("not-authorized"), "securityKey.error.writeFailed")
+})
+
+test("a FIDO2 removal is confirmed for the registration, not its row", () => {
+  const a = { store: "/etc/fido2/fido2", credential: "A,p,es256,+presence" }
+  const b = { store: "/etc/fido2/fido2", credential: "B,p,es256,+presence" }
+  const pending = Model.credentialId(a)
+  assert.ok(Model.hasCredential([b, a], pending))
+  assert.ok(!Model.hasCredential([b], pending))
+  assert.notEqual(Model.credentialId(b), pending)
+  // The same credential in the other list is another registration.
+  assert.ok(!Model.hasCredential([{ store: "/home/ada/.config/Yubico/u2f_keys", credential: a.credential }], pending))
+  assert.ok(!Model.hasCredential(null, pending))
 })
 
 test("one tab per section the key can do", () => {

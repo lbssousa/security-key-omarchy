@@ -270,16 +270,20 @@ Item {
   // Enter on it): the first asks, the second runs.
   function remove(kind, which) {
     if (root.busy) return
-    var id = Model.removeId(kind, which)
+    // A FIDO2 registration is confirmed and removed as itself, not as a row:
+    // the list may change between the two presses.
+    var credential = kind === "fido" ? root.credentials[which] : null
+    if (kind === "fido" && !credential) return
+    var id = kind === "fido" ? Model.credentialId(credential) : Model.removeId(kind, which)
     if (root.pendingRemove !== id) {
       root.pendingRemove = id
       return
     }
-    if (kind === "fido") run({ cmd: "fido.remove", index: which })
+    if (kind === "fido") run({ cmd: "fido.remove", store: credential.store, credential: credential.credential })
     else if (kind === "ssh") run({ cmd: "ssh.remove", name: which })
     // Deleting from the security key: the PIN dialog, with the warning again.
     else if (kind === "sshdel") askPin("ssh.delete", { name: which })
-    else run({ cmd: "gpg.remove" })
+    else run({ cmd: "gpg.remove", fingerprint: which })
   }
 
   // A pending removal whose item went away (another key plugged in, the
@@ -287,8 +291,8 @@ Item {
   function checkPending() {
     var id = root.pendingRemove
     if (id === "") return
-    var still = id === "gpg" ? gpgSection.canRemove
-      : id.indexOf("fido:") === 0 ? Number(id.substring(5)) < root.credentials.length
+    var still = id.indexOf("gpg:") === 0 ? gpgSection.canRemove && gpgSection.asking
+      : id.indexOf("fido:") === 0 ? Model.hasCredential(root.credentials, id)
       : Model.hasSshKey(root.sshKeys, id.substring(id.indexOf(":") + 1))
     if (!still) root.pendingRemove = ""
   }
@@ -425,8 +429,8 @@ Item {
       sshSection.openForm()
     } else if (key === Qt.Key_D && has("gpg") && gpgSection.canRemove) {
       selectTab("gpg")
-      root.remove("gpg")
-      if (root.pendingRemove === "gpg") gpgSection.focusRemove()
+      root.remove("gpg", Model.cardFingerprint(root.card))
+      if (gpgSection.asking) gpgSection.focusRemove()
     } else if (key >= Qt.Key_1 && key <= Qt.Key_9 && Model.removable(root.tab, root.credentials, root.sshKeys, key - Qt.Key_1) !== null) {
       var item = Model.removable(root.tab, root.credentials, root.sshKeys, key - Qt.Key_1)
       if (item.kind === "fido") {
@@ -753,7 +757,7 @@ Item {
                 urgent: root.urgent
                 onImportRequested: root.run({ cmd: "gpg.import" })
                 onTrustRequested: root.run({ cmd: "gpg.trust" })
-                onRemoveRequested: root.remove("gpg")
+                onRemoveRequested: root.remove("gpg", Model.cardFingerprint(root.card))
               }
 
               SshSection {
