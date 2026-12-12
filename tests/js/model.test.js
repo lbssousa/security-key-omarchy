@@ -80,11 +80,10 @@ test("Alt+N counts the removable items of the tab shown", () => {
   const ssh = [{ name: "id_ed25519_sk_rk" }, { name: "id_ed25519_sk_rk_github.com" }]
   assert.deepEqual(Model.removable("fido", creds, ssh, 1), { kind: "fido", index: 1 })
   assert.equal(Model.removable("fido", creds, ssh, 2), null)
-  assert.deepEqual(Model.removable("ssh", creds, ssh, 1), { kind: "ssh", index: 1, name: "id_ed25519_sk_rk_github.com" })
+  assert.deepEqual(Model.removable("ssh", creds, ssh, 1), { kind: "ssh", index: 1 })
   assert.equal(Model.removable("ssh", creds, ssh, 2), null)
   assert.equal(Model.removable("gpg", creds, ssh, 0), null)
   assert.equal(Model.removable("fido", creds, ssh, -1), null)
-  assert.equal(Model.removeId("ssh", "id_x"), "ssh:id_x")
   assert.equal(Model.removeId("gpg", Model.cardFingerprint({ fingerprints: ["AAAA", "BBBB"] })), "gpg:AAAA")
   assert.equal(Model.cardFingerprint({ fingerprints: [] }), "")
   assert.equal(Model.cardFingerprint(null), "")
@@ -102,6 +101,18 @@ test("a FIDO2 removal is confirmed for the registration, not its row", () => {
   // The same credential in the other list is another registration.
   assert.ok(!Model.hasCredential([{ store: "/home/ada/.config/Yubico/u2f_keys", credential: a.credential }], pending))
   assert.ok(!Model.hasCredential(null, pending))
+})
+
+test("an SSH removal is confirmed for the key, not its file name", () => {
+  const key = { name: "id_ed25519_sk_rk", id: "one" }
+  const replaced = { name: "id_ed25519_sk_rk", id: "two" }
+  for (const kind of ["ssh", "sshdel"]) {
+    const pending = Model.sshKeyId(kind, key)
+    assert.ok(Model.hasSshKeyId([{ name: "id_ed25519_sk_rk_x", id: "x" }, key], pending))
+    assert.ok(!Model.hasSshKeyId([replaced], pending))
+    assert.ok(!Model.hasSshKeyId(null, pending))
+  }
+  assert.notEqual(Model.sshKeyId("ssh", key), Model.sshKeyId("sshdel", key))
 })
 
 test("one tab per section the key can do", () => {

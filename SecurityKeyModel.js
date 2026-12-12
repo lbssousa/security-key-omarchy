@@ -126,12 +126,11 @@ function errorKey(code) {
 
 // Alt+1-9 count the removable items of the tab shown: the registered keys
 // on "fido", the SSH keys in ~/.ssh on "ssh". Item n (from 0) is
-// { kind: "fido", index } or { kind: "ssh", index, name }, or null past the
-// end.
+// { kind: "fido", index } or { kind: "ssh", index }, or null past the end.
 function removable(tab, credentials, sshKeys, n) {
   if (n < 0) return null
   if (tab === "fido" && credentials && n < credentials.length) return { kind: "fido", index: n }
-  if (tab === "ssh" && sshKeys && n < sshKeys.length) return { kind: "ssh", index: n, name: sshKeys[n].name }
+  if (tab === "ssh" && sshKeys && n < sshKeys.length) return { kind: "ssh", index: n }
   return null
 }
 
@@ -160,9 +159,8 @@ function nextTab(tabs, current, by) {
   return tabs[(at + by + tabs.length * 2) % tabs.length]
 }
 
-// What a remove button asks to confirm: "ssh:<file>", "sshdel:<file>"
-// (deleting the key from the security key), "gpg:<fingerprint>";
-// credentialId() for FIDO2.
+// What a remove button asks to confirm: "gpg:<fingerprint>"; credentialId()
+// for FIDO2, sshKeyId() for SSH.
 function removeId(kind, which) {
   return kind + ":" + which
 }
@@ -181,6 +179,20 @@ function credentialId(credential) {
 // Whether the list still has the registration with that credentialId().
 function hasCredential(credentials, id) {
   for (var i = 0; credentials && i < credentials.length; i++) if (credentialId(credentials[i]) === id) return true
+  return false
+}
+
+// The same for an SSH key in ~/.ssh: the file name and the helper's "id" of
+// what it holds, since another key may take the name. <kind> is "ssh"
+// (removing the copy) or "sshdel" (deleting the key from the security key).
+function sshKeyId(kind, key) {
+  return kind + ":" + JSON.stringify([key.name, key.id])
+}
+
+// Whether ~/.ssh still has the key with that sshKeyId(), of either kind.
+function hasSshKeyId(sshKeys, id) {
+  for (var i = 0; sshKeys && i < sshKeys.length; i++)
+    if (sshKeyId("ssh", sshKeys[i]) === id || sshKeyId("sshdel", sshKeys[i]) === id) return true
   return false
 }
 
@@ -266,6 +278,8 @@ if (typeof module !== "undefined") {
     cardFingerprint: cardFingerprint,
     credentialId: credentialId,
     hasCredential: hasCredential,
+    sshKeyId: sshKeyId,
+    hasSshKeyId: hasSshKeyId,
     shortcut: shortcut,
     hasSshKey: hasSshKey,
     handleName: handleName,

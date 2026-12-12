@@ -152,7 +152,9 @@ imported again, and every server that trusts it needs a new key. It takes two
 presses of the button and the PIN, and only deletes the credential of that
 very copy, found by the key handle in the copy's file (`fido2-token -L -k`,
 then `fido2-token -D`). A copy of a key replaced since, or made on another
-security key, deletes nothing. Copies with a passphrase are refused, since
+security key, deletes nothing. The confirmation and the PIN are for the key
+shown: if another one takes its file name meanwhile, nothing is deleted, and
+files replaced while the security key was at it stay. Copies with a passphrase are refused, since
 their key handle can't be read.
 
 **Git hosts.** For a key whose application names a git host

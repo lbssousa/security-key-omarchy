@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.8.8 (2026-12-12)
+
+- Deleting a resident SSH key from the security key deletes the one confirmed,
+  or nothing. The confirmation and the PIN dialog only had the file name, read
+  again once the PIN was in, so another key that took the name in between
+  could be deleted for good. Both now go by what the files hold, key handle
+  included; the helper refuses when that changed, and the overlay shows the
+  current keys. Found in the Omarchy plugin marketplace's review.
+- The copy in `~/.ssh` is checked again once the key is deleted. One replaced
+  meanwhile stays, with its line in the git host's file, and the overlay says
+  so; it also says so when the copy couldn't be removed.
+- Removing just the copy of an SSH key is bound to its contents in the same way.
+
 ## 0.8.7 (2026-12-12)
 
 - Removing a key from `/etc/fido2/fido2` removes exactly the registration

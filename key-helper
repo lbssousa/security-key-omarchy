@@ -42,10 +42,13 @@ Commands:
                                           "replace" answers ssh-keygen's question
                                           about a key with the same application
                                           and user ID, after "ssh-exists")
-  {"cmd":"ssh.remove","name":"…"}      (one of sshKeys, with its .pub)
-  {"cmd":"ssh.delete","name":"…","pin":"…"}
+  {"cmd":"ssh.remove","name":"…","id":"…"}
+                                       (one of sshKeys, with its .pub; refused when
+                                          the files are no longer those of that "id")
+  {"cmd":"ssh.delete","name":"…","id":"…","pin":"…"}
                                        (that key off the security key, for good,
-                                          by the key handle of its copy; then the copy)
+                                          by the key handle of its copy; then the copy.
+                                          Refused like ssh.remove)
   {"cmd":"ssh.host","name":"…","enable":true|false,"minutes":0..1440 (optional)}
                                        (its line in ~/.ssh/config.d/<host>.conf)
   {"cmd":"ssh.persist","name":"…","minutes":0..1440}
@@ -63,7 +66,7 @@ Events:
    "sharedCount",
    "card":null|{"vendor","serial","holder","url","fingerprints"},
    "keyState":"none"|"missing"|"public"|"ready","trusted",
-   "sshKeys":[{"name","application","host","hostState":""|"on"|"off"|"edited"|"foreign",
+   "sshKeys":[{"name","id","application","host","hostState":""|"on"|"off"|"edited"|"foreign",
                "persistMinutes"}],
    "sshDefaults":{"user","comment"}}
   {"type":"busy","op","stage"}          (stage "touch" while waiting for a touch,
@@ -73,7 +76,8 @@ Events:
                                           gpg.trust, gpg.remove, gpg.import with
                                           "updated", ssh.import with
                                           "imported"/"skipped", ssh.remove and
-                                          ssh.delete with "name", ssh.create with
+                                          ssh.delete with "name" (and "kept", why
+                                          its copy is still there), ssh.create with
                                           "name"/"host"/"publicKey", ssh.host
                                           with "name"/"host"/"enabled", ssh.persist
                                           with "name"/"host"/"minutes")
@@ -89,6 +93,7 @@ socket, prints it and exits.
 import asyncio
 import base64
 import ctypes
+import hashlib
 import json
 import os
 import re
@@ -96,6 +101,7 @@ import secrets
 import shutil
 import signal
 import socket
+import stat
 import subprocess
 import sys
 import tempfile
@@ -859,12 +865,12 @@ class Session:
             self.start(name, self.gpg_remove(command["fingerprint"]))
         elif name == "ssh.import":
             self.start(name, self.ssh_import(pin))
-        elif name == "ssh.remove" and isinstance(command.get("name"), str):
-            self.start(name, self.ssh_remove(command["name"]))
+        elif name == "ssh.remove" and isinstance(command.get("name"), str) and isinstance(command.get("id"), str):
+            self.start(name, self.ssh_remove(command["name"], command["id"]))
         elif name == "ssh.create" and isinstance(command.get("options"), dict):
             self.start(name, self.ssh_create(command["options"], pin))
-        elif name == "ssh.delete" and isinstance(command.get("name"), str):
-            self.start(name, self.ssh_delete(command["name"], pin))
+        elif name == "ssh.delete" and isinstance(command.get("name"), str) and isinstance(command.get("id"), str):
+            self.start(name, self.ssh_delete(command["name"], command["id"], pin))
         elif name == "ssh.host" and isinstance(command.get("name"), str) and isinstance(command.get("enable"), bool):
             minutes = command.get("minutes")
             self.start(name, self.ssh_host(command["name"], command["enable"],
@@ -1050,6 +1056,30 @@ class Session:
             raise ValueError("%s is too large" % name)
         return data.decode("ascii")
 
+    def ssh_pair(self, name):
+        """What ~/.ssh/<name> and its .pub hold: (id, private, public). The id
+        is a digest of both files, the key handle included, so it changes when
+        another key takes the name. A file that can't be read is None, and
+        counts in the id by what lstat says of it."""
+        digest = hashlib.sha256()
+        texts = []
+        for n in (name, name + ".pub"):
+            path = os.path.join(self.paths.ssh, n)
+            text = None
+            try:
+                info = os.lstat(path)
+                mark = "stat:%d:%d:%d:%d" % (info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns)
+                if stat.S_ISREG(info.st_mode):
+                    text = self.read_ssh(n)
+                    mark = "text:" + hashlib.sha256(text.encode()).hexdigest()
+            except FileNotFoundError:
+                mark = "missing"
+            except (OSError, ValueError):
+                pass  # unreadable: what lstat said, or nothing at all
+            digest.update((mark + "\n").encode())
+            texts.append(text)
+        return digest.hexdigest(), texts[0], texts[1]
+
     def ssh_public(self, name):
         try:
             return parse_public(self.read_ssh(name + ".pub"))
@@ -1095,7 +1125,7 @@ class Session:
                 if kind == "ours":
                     state = "on" if name in names and included else "off"
                     minutes = found or 0
-            entries.append({"name": name, "application": application, "host": host, "hostState": state,
+            entries.append({"name": name, "id": self.ssh_pair(name)[0], "application": application, "host": host, "hostState": state,
                             "persistMinutes": minutes})
         return entries
 
@@ -1484,13 +1514,19 @@ class Session:
             if os.path.lexists(path):
                 os.unlink(path)
 
-    async def ssh_remove(self, name):
+    async def ssh_stale(self, op, name):
+        self.fail(op, "ssh-changed", "~/.ssh/%s changed; nothing was removed" % name)
+        # Show the keys as they are now, to choose again.
+        await self.emit_state()
+
+    async def ssh_remove(self, name, identity):
         """Deletes one downloaded key (and its .pub) from ~/.ssh, and its line in
-        the drop-in of its git host; only names sshKeys lists. The key itself
-        stays on the security key."""
+        the drop-in of its git host; only names sshKeys lists, and only while
+        the files are still the ones confirmed, by their <identity> (the entry's
+        "id"). The key itself stays on the security key."""
         op = "ssh.remove"
-        if name not in self.ssh_keys():
-            self.fail(op, "remove-failed", name)
+        if name not in self.ssh_keys() or self.ssh_pair(name)[0] != identity:
+            await self.ssh_stale(op, name)
             return
         try:
             change = self.host_change(name, False)
@@ -1562,24 +1598,29 @@ class Session:
                 server.close()
             shutil.rmtree(workdir, ignore_errors=True)
 
-    async def ssh_delete(self, name, pin):
+    async def ssh_delete(self, name, identity, pin):
         """Deletes the resident key behind ~/.ssh/<name> from the security key,
         for good, then the copy and its drop-in line. Only the exact credential
         of that copy (its key handle) is deleted: a copy of a key replaced since,
-        or made on another security key, deletes nothing."""
+        or made on another security key, deletes nothing. Nor does a copy that is
+        no longer the one confirmed, by its <identity> (the entry's "id"):
+        another key may have taken the name since."""
         op = "ssh.delete"
-        if name not in self.ssh_keys():
-            self.fail(op, "remove-failed", name)
+        # Read once: what is checked here is what gets deleted.
+        found, private_text, public_text = self.ssh_pair(name)
+        if name not in self.ssh_keys() or found != identity:
+            await self.ssh_stale(op, name)
             return
         if not self.devices:
             self.fail(op, "no-device")
             return
         try:
-            handle = parse_handle(self.read_ssh(name))
-        except (OSError, ValueError, UnicodeError) as e:
-            self.fail(op, "ssh-damaged", str(e))
+            handle = parse_handle(private_text or "")
+        except (ValueError, UnicodeError) as e:
+            log("%s: %s" % (name, e))
+            self.fail(op, "ssh-damaged", "~/.ssh/" + name)
             return
-        public = self.ssh_public(name)
+        public = parse_public(public_text or "")
         if public is None or handle["blob"] != public["blob"]:
             self.fail(op, "ssh-damaged", "~/.ssh/" + name)
             return
@@ -1588,7 +1629,7 @@ class Session:
             return
         # Checked before anything is deleted, so nothing is left half done.
         try:
-            change = self.host_change(name, False)
+            self.host_change(name, False)
         except SshConfigError as e:
             self.fail(op, e.code, e.detail)
             return
@@ -1614,13 +1655,24 @@ class Session:
             self.fail(op, code, last_line(result.err))
             await self.refresh()
             return
-        # The key is gone from the security key: its copy no longer works.
+        # The key is gone from the security key: its copy no longer works. The
+        # files may have changed while the security key was at it, though:
+        # another key's copy stays, with its drop-in line.
+        kept = ""
         try:
-            self.unlink_pair(name)
-            self.apply_host(change)
+            if self.ssh_pair(name)[0] == identity:
+                change = self.host_change(name, False)
+                self.unlink_pair(name)
+                self.apply_host(change)
+            else:
+                kept = "the key was deleted from the security key, but ~/.ssh/%s changed meanwhile and was left alone" % name
         except (OSError, SshConfigError) as e:
-            log("cleaning up after deleting %s failed: %s" % (name, e))
-        self.emit({"type": "done", "op": op, "name": name})
+            kept = "the key was deleted from the security key, but not all of its copy: %s" % e
+        done = {"type": "done", "op": op, "name": name}
+        if kept:
+            log(kept)
+            done["kept"] = kept
+        self.emit(done)
         await self.emit_state()
 
     async def ssh_host(self, name, enable, minutes=None):
